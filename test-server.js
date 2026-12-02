@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
 
 const port = 20000 + (process.pid % 10000);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -34,7 +37,15 @@ test('Render web service HTTP contract', async t => {
   assert.equal(home.status, 200);
   assert.match(home.headers.get('content-type'), /^text\/html/);
   assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
-  assert.match(await home.text(), /Smart Pot/i);
+  const homeBody = await home.text();
+  assert.match(homeBody, /Smart Pot/i);
+  assert.match(homeBody, /id="connectionStatus" role="status"/);
+  assert.match(homeBody, /id="serial-monitor"/);
+  assert.match(homeBody, /src="\.\/serial-monitor\.js"/);
+
+  const serial = await fetch(`${baseUrl}/serial-monitor.js`);
+  assert.equal(serial.status, 200);
+  assert.match(serial.headers.get('content-type'), /^text\/javascript/);
 
   const script = await fetch(`${baseUrl}/dashboard.js`);
   assert.equal(script.status, 200);
@@ -46,4 +57,65 @@ test('Render web service HTTP contract', async t => {
 
   assert.equal((await fetch(`${baseUrl}/missing`)).status, 404);
   assert.equal((await fetch(`${baseUrl}/`, { method: 'POST' })).status, 405);
+});
+
+test('ESP32 status is based on telemetry age and distinguishes a failed fetch', () => {
+  const badge = { textContent: '' };
+  const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
+  const { connectionFromTelemetry, setConnection } = runInNewContext(
+    script.replace(/\binit\(\);\s*$/, '({ connectionFromTelemetry, setConnection });'),
+    { window: {}, document: { getElementById: () => badge } }
+  );
+  const latest = { date: new Date('2026-12-02T01:00:00Z') };
+  const lastSeen = latest.date.getTime();
+  setConnection(connectionFromTelemetry(latest, lastSeen + 19_999));
+  assert.match(badge.textContent, /ESP32.*Terhubung/);
+  setConnection(connectionFromTelemetry(latest, lastSeen + 20_000));
+  assert.match(badge.textContent, /ESP32.*Offline/);
+  setConnection(connectionFromTelemetry(undefined));
+  assert.match(badge.textContent, /Belum ada data/);
+  setConnection('error');
+  assert.match(badge.textContent, /Status tidak diketahui/);
+});
+
+test('Serial Monitor reads USB text and releases the port on disconnect', async () => {
+  const elements = new Map();
+  for (const id of ['toggle', 'clear', 'status', 'output']) {
+    elements.set(`serial-${id}`, {
+      textContent: '', scrollTop: 0, scrollHeight: 0, clientHeight: 0,
+      addEventListener(type, callback) { this[type] = callback; }
+    });
+  }
+  let controller;
+  let closed = false;
+  const port = {
+    readable: new ReadableStream({ start(stream) { controller = stream; } }),
+    async open(options) { assert.equal(options.baudRate, 115200); },
+    async close() {
+      assert.equal(this.readable.locked, false);
+      closed = true;
+    }
+  };
+  runInNewContext(readFileSync(path.join(__dirname, 'public', 'serial-monitor.js'), 'utf8'), {
+    document: { getElementById: id => elements.get(id) },
+    window: { isSecureContext: true },
+    navigator: { serial: { requestPort: async () => port } },
+    TextDecoder
+  });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const toggle = elements.get('serial-toggle');
+  const output = elements.get('serial-output');
+  toggle.click();
+  await tick();
+  const bytes = new TextEncoder().encode('✓ [WIFI] Terhubung\n');
+  controller.enqueue(bytes.slice(0, 1));
+  controller.enqueue(bytes.slice(1));
+  await tick();
+  assert.equal(output.textContent, '✓ [WIFI] Terhubung\n');
+  elements.get('serial-clear').click();
+  assert.equal(output.textContent, '');
+  toggle.click();
+  await tick();
+  assert.equal(closed, true);
+  assert.equal(toggle.disabled, false);
 });

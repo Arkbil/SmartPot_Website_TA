@@ -3,6 +3,8 @@ const LED_KEY = 'smartPotLedLevels';
 const DEFAULT_LED_LEVELS = { red: 70, blue: 55, white: 80, farRed: 25 };
 const TANK_HEIGHT_CM = 30;
 const POLL_SECONDS = 4;
+const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
+const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
 const supabaseClient = window.supabase?.createClient
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
@@ -109,9 +111,23 @@ function alertUser(message) {
 function clearAlert() { $('alert').className = 'mb-6 hidden'; }
 function setConnection(state) {
   const el = $('connectionStatus');
-  const labels = { online: 'Online / Terhubung', stale: 'Data lama', empty: 'Belum ada data', error: 'Error / Terputus' };
+  const labels = {
+    online: 'ESP32 · Terhubung',
+    stale: 'ESP32 · Offline',
+    empty: 'ESP32 · Belum ada data',
+    error: 'ESP32 · Status tidak diketahui'
+  };
+  if (el.textContent === labels[state]) return;
+  const color = state === 'online' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+    : state === 'stale' ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300'
+    : state === 'error' ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300'
+    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
   el.textContent = labels[state];
-  el.className = `inline-flex items-center rounded-full px-3 py-1.5 text-sm font-semibold ${state === 'online' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : state === 'empty' ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300'}`;
+  el.className = `inline-flex items-center rounded-full px-3 py-1.5 text-sm font-semibold ${color}`;
+}
+function connectionFromTelemetry(latest, now = Date.now()) {
+  if (!latest) return 'empty';
+  return now - latest.date.getTime() >= ESP32_STALE_MS ? 'stale' : 'online';
 }
 function setPump(on) {
   $('pumpStatus').textContent = on ? 'ON' : 'OFF';
@@ -128,7 +144,7 @@ function renderCards(latest) {
     $('pumpStatus').textContent = '--'; $('pumpText').textContent = 'Belum ada pembacaan';
     $('pumpDot').className = 'h-3 w-3 rounded-full bg-slate-300 dark:bg-slate-600';
     $('pumpDot').setAttribute('aria-label', 'Status pompa belum tersedia');
-    $('lastUpdated').textContent = 'Belum ada data sensor dari ESP32.';
+    $('lastUpdated').textContent = 'Telemetri ESP32 terakhir: belum tersedia.';
     return;
   }
   const [state, color] = soilState(latest.soil);
@@ -150,7 +166,7 @@ function renderCards(latest) {
     $('waterBar').className = `h-full rounded-full transition-all duration-500 ${low ? 'bg-red-500' : 'bg-sky-500'}`;
   }
   setPump(latest.pump);
-  $('lastUpdated').textContent = `Pembacaan terakhir: ${timeFormatter.format(latest.date)} WIB`;
+  $('lastUpdated').textContent = `Telemetri ESP32 terakhir: ${timeFormatter.format(latest.date)} WIB`;
 }
 function chartOptions(unit) {
   return { responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
@@ -215,7 +231,7 @@ function exportCsv() {
 }
 async function fetchLogs() {
   const url = `${SUPABASE_URL}/rest/v1/smartpot_logs?select=id,created_at,kelembapan_tanah,jarak_air,status_pompa,status_lampu,pwm_red,pwm_blue,pwm_white,pwm_farred&order=created_at.desc,id.desc&limit=30`;
-  const response = await fetch(url, { cache: 'no-store', headers: {
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TELEMETRY_FETCH_TIMEOUT_MS), headers: {
     apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json'
   } });
   if (!response.ok) throw new Error(`Supabase merespons HTTP ${response.status}. Periksa tabel dan policy SELECT smartpot_logs.`);
@@ -226,19 +242,18 @@ async function fetchLogs() {
 async function refresh() {
   if (busy) return;
   busy = true; $('refreshButton').disabled = true;
+  let rows;
   try {
-    const rows = await fetchLogs();
-    lastRows = rows;
-    renderCards(rows[0]); updateCharts(rows); renderTable(rows);
+    rows = await fetchLogs();
+    setConnection(connectionFromTelemetry(rows[0]));
+    lastRows = rows; renderCards(rows[0]); updateCharts(rows); renderTable(rows);
     $('exportButton').disabled = rows.length === 0;
-    setConnection(!rows.length ? 'empty' : Date.now() - rows[0].date.getTime() > 20000 ? 'stale' : 'online');
     clearAlert();
   } catch (error) {
-    setConnection('error'); alertUser(error.message);
-  } finally {
-    busy = false; $('refreshButton').disabled = false;
-    seconds = POLL_SECONDS; $('countdown').textContent = seconds;
+    if (!rows) setConnection('error');
+    alertUser(error.name === 'TimeoutError' ? 'Supabase tidak merespons dalam 8 detik.' : error.message);
   }
+  finally { busy = false; $('refreshButton').disabled = false; seconds = POLL_SECONDS; $('countdown').textContent = seconds; }
 }
 function toggleTheme() {
   const dark = document.documentElement.classList.toggle('dark');

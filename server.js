@@ -7,7 +7,8 @@ const publicDirectory = path.join(__dirname, 'public');
 const files = new Map([
   ['/', { name: 'index.html', type: 'text/html; charset=utf-8' }],
   ['/index.html', { name: 'index.html', type: 'text/html; charset=utf-8' }],
-  ['/dashboard.js', { name: 'dashboard.js', type: 'text/javascript; charset=utf-8' }]
+  ['/dashboard.js', { name: 'dashboard.js', type: 'text/javascript; charset=utf-8' }],
+  ['/serial-monitor.js', { name: 'serial-monitor.js', type: 'text/javascript; charset=utf-8' }]
 ]);
 
 const securityHeaders = {
@@ -57,4 +58,3 @@ const server = http.createServer(async (request, response) => {
 server.listen(port, '0.0.0.0', () => {
   console.log(`Smart Pot web service listening on port ${port}`);
 });
-
