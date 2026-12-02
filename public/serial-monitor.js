@@ -84,3 +84,76 @@
   status.textContent = 'Belum terhubung. Sambungkan ESP32 lewat kabel USB data.';
   toggle.disabled = false;
 })();
+
+(() => {
+  const usbStatus = document.getElementById('serial-status');
+  if (!usbStatus?.insertAdjacentHTML) return;
+  usbStatus.insertAdjacentHTML('beforebegin', `
+    <div class="mb-5 border-b border-slate-200 pb-5 dark:border-slate-700">
+      <h3 class="font-bold">Log ESP32 lewat Wi-Fi</h3>
+      <p id="serial-wifi-status" role="status" class="my-2 text-sm text-slate-600 dark:text-slate-300"></p>
+      <pre id="serial-wifi-output" tabindex="0" aria-label="Log ESP32 lewat Wi-Fi" class="h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-700 bg-slate-950 p-4 font-mono text-xs text-slate-100"></pre>
+    </div>
+  `);
+  const status = document.getElementById('serial-wifi-status');
+  const output = document.getElementById('serial-wifi-output');
+  const client = typeof supabaseClient === 'undefined' ? null : supabaseClient;
+  const formatter = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta', dateStyle: 'short', timeStyle: 'medium'
+  });
+  let userId = null;
+  let pending = false;
+
+  function showStatus(text) {
+    if (status.textContent !== text) status.textContent = text;
+  }
+
+  async function refresh() {
+    if (!userId || pending || document.hidden) return;
+    const readingFor = userId;
+    pending = true;
+    try {
+      const { data, error } = await client.from('smartpot_serial_log')
+        .select('logged_at,content').eq('id', 1).abortSignal(AbortSignal.timeout(8000)).maybeSingle();
+      if (userId !== readingFor) return;
+      if (error) {
+        showStatus(['42P01', 'PGRST205'].includes(error.code)
+          ? 'Penyimpanan log Wi-Fi belum disiapkan di Supabase.'
+          : 'Log Wi-Fi tidak dapat dibaca. Coba lagi atau periksa koneksi Supabase.');
+        return;
+      }
+      if (!data || !Number.isFinite(Date.parse(data.logged_at))) {
+        output.textContent = '';
+        showStatus('Menunggu log pertama dari firmware ESP32 yang mendukung log Wi-Fi.');
+        return;
+      }
+      const date = new Date(data.logged_at);
+      const recent = Date.now() - date.getTime() < 30_000;
+      showStatus(`${recent ? 'Log diterima' : 'Belum ada log baru'} · ${formatter.format(date)} WIB`);
+      if (output.textContent !== data.content) {
+        output.textContent = data.content;
+        output.scrollTop = output.scrollHeight;
+      }
+    } catch {
+      if (userId === readingFor) showStatus('Log Wi-Fi tidak dapat dibaca. Periksa koneksi Supabase.');
+    } finally {
+      pending = false;
+    }
+  }
+
+  if (!client) {
+    showStatus('Supabase belum tersedia. Muat ulang dashboard untuk mencoba lagi.');
+    return;
+  }
+  showStatus('Login untuk melihat log ESP32 lewat Wi-Fi.');
+  client.auth.onAuthStateChange((_event, session) => {
+    const nextUser = session?.user?.id || null;
+    if (nextUser === userId) return;
+    userId = nextUser;
+    output.textContent = '';
+    showStatus(userId ? 'Mengambil log ESP32…' : 'Login untuk melihat log ESP32 lewat Wi-Fi.');
+    if (userId) setTimeout(refresh, 0);
+  });
+  document.addEventListener('visibilitychange', refresh);
+  setInterval(refresh, 5000);
+})();

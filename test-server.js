@@ -46,6 +46,7 @@ test('Render web service HTTP contract', async t => {
   const serial = await fetch(`${baseUrl}/serial-monitor.js`);
   assert.equal(serial.status, 200);
   assert.match(serial.headers.get('content-type'), /^text\/javascript/);
+  assert.match(await serial.text(), /Log ESP32 lewat Wi-Fi/);
 
   const script = await fetch(`${baseUrl}/dashboard.js`);
   assert.equal(script.status, 200);
@@ -118,4 +119,38 @@ test('Serial Monitor reads USB text and releases the port on disconnect', async 
   await tick();
   assert.equal(closed, true);
   assert.equal(toggle.disabled, false);
+});
+
+test('Wi-Fi Serial Monitor reads after login and clears serial data on logout', async () => {
+  const status = { textContent: '', insertAdjacentHTML() {} };
+  const output = { textContent: '', scrollHeight: 250, scrollTop: 0 };
+  let authChanged;
+  let reads = 0;
+  const request = {
+    select() { return this; }, eq() { return this; }, abortSignal() { return this; },
+    async maybeSingle() {
+      reads++;
+      return { data: { logged_at: new Date().toISOString(), content: '[LED] PWM R:84\n' }, error: null };
+    }
+  };
+  runInNewContext(readFileSync(path.join(__dirname, 'public', 'serial-monitor.js'), 'utf8'), {
+    document: {
+      getElementById: id => id === 'serial-wifi-output' ? output : status,
+      addEventListener() {}, hidden: false
+    },
+    window: { isSecureContext: false }, navigator: {}, setTimeout, setInterval() {}, AbortSignal,
+    supabaseClient: {
+      auth: { onAuthStateChange(callback) { authChanged = callback; } },
+      from(table) { assert.equal(table, 'smartpot_serial_log'); return request; }
+    }
+  });
+  assert.equal(reads, 0);
+  assert.match(status.textContent, /Login/);
+  authChanged('SIGNED_IN', { user: { id: 'test-user' } });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(reads, 1);
+  assert.equal(output.textContent, '[LED] PWM R:84\n');
+  authChanged('SIGNED_OUT', null);
+  assert.equal(output.textContent, '');
+  assert.match(status.textContent, /Login/);
 });
