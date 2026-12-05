@@ -155,16 +155,22 @@ test('Serial Monitor reads USB text and releases the port on disconnect', async 
   assert.equal(toggle.disabled, false);
 });
 
-test('Wi-Fi Serial Monitor reads after login and clears serial data on logout', async () => {
+test('Wi-Fi Serial Monitor preserves diagnostic snapshots and clears them on logout', async () => {
   const status = { textContent: '', insertAdjacentHTML() {} };
-  const output = { textContent: '', scrollHeight: 250, scrollTop: 0 };
+  const output = { textContent: '', scrollHeight: 400, clientHeight: 180, scrollTop: 0 };
+  const firstSnapshot = '[DIAG BOOT] Uptime 0 s\nSuhu Pot B: konversi belum selesai\n' +
+    '[DIAG] Uptime 15 s\nUltrasonik B: aktif | ECHO timeout / tidak ada pulsa\n' +
+    'POST terakhir: HTTP 201 | suhu_tanah_2=null | jarak_lampu_2=null\n';
+  const nextSnapshot = firstSnapshot.replace('Uptime 15 s', 'Uptime 30 s');
   let authChanged;
+  let refreshOnInterval;
   let reads = 0;
   const request = {
     select() { return this; }, eq() { return this; }, abortSignal() { return this; },
     async maybeSingle() {
       reads++;
-      return { data: { logged_at: new Date().toISOString(), content: '[LED] PWM R:84\n' }, error: null };
+      const content = reads === 1 ? firstSnapshot : nextSnapshot;
+      return { data: { logged_at: new Date().toISOString(), content }, error: null };
     }
   };
   runInNewContext(readFileSync(path.join(__dirname, 'public', 'serial-monitor.js'), 'utf8'), {
@@ -172,7 +178,8 @@ test('Wi-Fi Serial Monitor reads after login and clears serial data on logout', 
       getElementById: id => id === 'serial-wifi-output' ? output : status,
       addEventListener() {}, hidden: false
     },
-    window: { isSecureContext: false }, navigator: {}, setTimeout, setInterval() {}, AbortSignal,
+    window: { isSecureContext: false }, navigator: {}, setTimeout, AbortSignal,
+    setInterval(callback) { refreshOnInterval = callback; },
     supabaseClient: {
       auth: { onAuthStateChange(callback) { authChanged = callback; } },
       from(table) { assert.equal(table, 'smartpot_serial_log'); return request; }
@@ -183,7 +190,12 @@ test('Wi-Fi Serial Monitor reads after login and clears serial data on logout', 
   authChanged('SIGNED_IN', { user: { id: 'test-user' } });
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(reads, 1);
-  assert.equal(output.textContent, '[LED] PWM R:84\n');
+  assert.equal(output.textContent, firstSnapshot);
+  assert.equal(output.scrollTop, output.scrollHeight);
+  output.scrollTop = 15;
+  await refreshOnInterval();
+  assert.equal(output.textContent, nextSnapshot);
+  assert.equal(output.scrollTop, 15);
   authChanged('SIGNED_OUT', null);
   assert.equal(output.textContent, '');
   assert.match(status.textContent, /Login/);

@@ -91,8 +91,9 @@
   usbStatus.insertAdjacentHTML('beforebegin', `
     <div class="mb-5 border-b border-slate-200 pb-5 dark:border-slate-700">
       <h3 class="font-bold">Log ESP32 lewat Wi-Fi</h3>
+      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Cari [DIAG BOOT] untuk kondisi saat menyala dan [DIAG] untuk ringkasan sensor serta hasil POST telemetri terbaru.</p>
       <p id="serial-wifi-status" role="status" class="my-2 text-sm text-slate-600 dark:text-slate-300"></p>
-      <pre id="serial-wifi-output" tabindex="0" aria-label="Log ESP32 lewat Wi-Fi" class="h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-700 bg-slate-950 p-4 font-mono text-xs text-slate-100"></pre>
+      <pre id="serial-wifi-output" tabindex="0" aria-label="Log ESP32 lewat Wi-Fi" class="h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-700 bg-slate-950 p-4 font-mono text-xs text-slate-100"></pre>
     </div>
   `);
   const status = document.getElementById('serial-wifi-status');
@@ -131,8 +132,10 @@
       const recent = Date.now() - date.getTime() < 30_000;
       showStatus(`${recent ? 'Log diterima' : 'Belum ada log baru'} · ${formatter.format(date)} WIB`);
       if (output.textContent !== data.content) {
+        const position = output.scrollTop;
+        const follow = !output.textContent || output.scrollHeight - output.clientHeight - position < 24;
         output.textContent = data.content;
-        output.scrollTop = output.scrollHeight;
+        output.scrollTop = follow ? output.scrollHeight : position;
       }
     } catch {
       if (userId === readingFor) showStatus('Log Wi-Fi tidak dapat dibaca. Periksa koneksi Supabase.');
