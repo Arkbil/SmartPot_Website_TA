@@ -55,6 +55,11 @@
 
     <section id="led-control" class="metric-card mb-7 rounded-3xl border border-violet-200 bg-white p-5 dark:border-violet-900/70 dark:bg-slate-900 sm:p-7">
       <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p class="text-xs font-bold uppercase tracking-[.18em] text-violet-600">Fokus utama</p><h2 class="mt-1 text-2xl font-bold">Kontrol spektrum grow light</h2><p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Atur intensitas tiap kanal dari 0 sampai 100%.</p></div><span id="ledStorageStatus" class="inline-flex w-fit items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300"><i data-lucide="lock" class="h-4 w-4"></i> Login untuk kontrol</span></div>
+      <div class="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/50 md:grid-cols-[1fr_1fr_2fr]">
+        <label class="text-sm font-semibold">Mode kontrol<select id="ledMode" disabled class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"><option value="manual">Manual website</option><option value="hst">Otomatis berdasarkan HST</option></select></label>
+        <label class="text-sm font-semibold">Tanggal tanam<input id="plantingDate" type="date" disabled class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" /></label>
+        <div class="rounded-xl bg-white px-4 py-3 dark:bg-slate-900"><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Profil aktif</p><p id="profileSummary" class="mt-1 font-semibold">Mode manual — mengikuti slider.</p></div>
+      </div>
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <label class="rounded-2xl border border-red-100 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-500/10"><span class="flex items-center justify-between"><span class="font-bold text-red-700 dark:text-red-300">Red</span><output id="redLevel" class="rounded-lg bg-white px-2 py-1 text-sm font-bold text-red-700 shadow-sm dark:bg-slate-900 dark:text-red-300">0%</output></span><input id="redSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-red-600" aria-label="Intensitas LED Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Merah, dukung pembungaan.</span></label>
         <label class="rounded-2xl border border-blue-100 bg-blue-50 p-4 dark:border-blue-900/50 dark:bg-blue-500/10"><span class="flex items-center justify-between"><span class="font-bold text-blue-700 dark:text-blue-300">Blue</span><output id="blueLevel" class="rounded-lg bg-white px-2 py-1 text-sm font-bold text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300">0%</output></span><input id="blueSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-blue-600" aria-label="Intensitas LED Blue" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Biru, dukung fase vegetatif.</span></label>
@@ -63,30 +68,53 @@
       </div>
     </section>
 
-    <section id="sensors" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Metrik utama">
+    <section id="sensors" class="grid gap-4 sm:grid-cols-2" aria-label="Sensor per pot">
       <article class="metric-card rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-5 flex items-start justify-between"><div class="grid h-10 w-10 place-items-center rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-500/15"><i data-lucide="waves" class="h-5 w-5"></i></div><span id="soilBadge" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800">-</span></div>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Kelembapan tanah</p><p class="mt-1 text-4xl font-bold"><span id="soilValue">--</span><span class="text-xl text-slate-400">%</span></p>
-        <div class="mt-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div id="soilBar" class="h-full w-0 rounded-full bg-emerald-500 transition-all duration-500"></div></div>
+        <h2 class="font-bold">Pot A</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Pembanding tanpa far-red</p>
+        <dl class="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Kelembapan tanah 1</dt><dd id="soilValue1" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Suhu tanah 1</dt><dd id="temperatureValue1" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Intensitas cahaya 1</dt><dd id="luxValue1" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Jarak lampu 1</dt><dd id="distanceValue1" class="font-semibold">Belum ada data</dd></div>
+        </dl>
       </article>
       <article class="metric-card rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-5 flex items-start justify-between"><div class="grid h-10 w-10 place-items-center rounded-xl bg-sky-100 text-sky-600 dark:bg-sky-500/15"><i data-lucide="droplets" class="h-5 w-5"></i></div><span id="waterBadge" class="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">Tangki</span></div>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Level air tangki</p><p class="mt-1 text-4xl font-bold"><span id="waterValue">--</span><span class="text-xl text-slate-400">%</span></p>
-        <p id="waterDistance" class="mt-2 text-sm text-slate-500 dark:text-slate-400">Jarak sensor: -- cm</p>
-        <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div id="waterBar" class="h-full w-0 rounded-full bg-sky-500 transition-all duration-500"></div></div>
+        <h2 class="font-bold">Pot B</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Perlakuan dengan far-red</p>
+        <dl class="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Kelembapan tanah 2</dt><dd id="soilValue2" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Suhu tanah 2</dt><dd id="temperatureValue2" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Intensitas cahaya 2</dt><dd id="luxValue2" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Jarak lampu 2</dt><dd id="distanceValue2" class="font-semibold">Belum ada data</dd></div>
+        </dl>
       </article>
-      <article class="metric-card rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-5 flex items-start justify-between"><div class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15"><i data-lucide="circle-gauge" class="h-5 w-5"></i></div><span id="pumpDot" class="h-3 w-3 rounded-full bg-slate-300 dark:bg-slate-600"></span></div>
-        <p class="text-sm text-slate-500 dark:text-slate-400">Pompa penyiraman</p><p id="pumpStatus" class="mt-2 text-3xl font-bold">OFF</p><p id="pumpText" class="mt-2 text-sm text-slate-500 dark:text-slate-400">Pompa mati</p>
-      </article>
+      <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm dark:border-slate-800 dark:bg-slate-900 sm:col-span-2">
+        <span class="font-semibold">Pompa: <span id="pumpStatus">Belum ada data</span></span>
+        <span id="pumpText" class="ml-2 text-slate-500 dark:text-slate-400">Menunggu telemetri.</span>
+      </div>
     </section>
 
     <section id="history" class="mt-7 grid gap-5 lg:grid-cols-2">
-      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><div class="mb-5"><h2 class="font-bold">Tren kelembapan tanah</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 pembacaan terakhir, WIB</p></div><div class="h-72"><canvas id="soilChart"></canvas></div></article>
-      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"><div class="mb-5"><h2 class="font-bold">Tren sisa air tangki</h2><p class="text-sm text-slate-500 dark:text-slate-400">Persentase sisa air, WIB</p></div><div class="h-72"><canvas id="waterChart"></canvas></div></article>
-      <div class="mt-5 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru; waktu WIB</p></div><button id="exportButton" type="button" disabled class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Ekspor CSV</button></div>
-        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-100 dark:bg-slate-800"><tr><th class="whitespace-nowrap px-4 py-3">Waktu WIB</th><th class="px-4 py-3">Tanah</th><th class="px-4 py-3">Jarak air</th><th class="px-4 py-3">Sisa air</th><th class="px-4 py-3">Pompa</th><th class="px-4 py-3">Lampu</th><th class="whitespace-nowrap px-4 py-3">PWM R/B/W/FR</th></tr></thead><tbody id="historyBody"></tbody></table></div>
+      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 class="mb-3 font-bold">Tren kelembapan tanah</h2>
+        <div class="h-64"><canvas id="soilChart" aria-label="Grafik kelembapan tanah Pot A dan B"></canvas></div>
+      </article>
+      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 class="mb-3 font-bold">Tren jarak lampu</h2>
+        <div class="h-64"><canvas id="lampChart" aria-label="Grafik jarak lampu Pot A dan B"></canvas></div>
+      </article>
+      <div class="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru (WIB). Jarak air dan tinggi lama tetap tampil jika tersedia.</p></div>
+          <button id="exportButton" type="button" disabled class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Ekspor CSV</button>
+        </div>
+        <div class="overflow-x-auto" tabindex="0" aria-label="Tabel riwayat sensor">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-100 dark:bg-slate-800"><tr><th scope="col" class="whitespace-nowrap px-4 py-3">Waktu WIB</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">HST/Fase</th><th scope="col" class="whitespace-nowrap px-4 py-3">Pompa</th><th scope="col" class="whitespace-nowrap px-4 py-3">PWM R/B/W/FR</th><th scope="col" class="whitespace-nowrap px-4 py-3">Air (lama)</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi (lama)</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
     <section id="serial-monitor" aria-labelledby="serial-heading" class="mt-7 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

@@ -16,27 +16,71 @@ const timeFormatter = new Intl.DateTimeFormat('id-ID', {
 const chartFormatter = new Intl.DateTimeFormat('id-ID', {
   timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit'
 });
+const wibDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+});
 
-let soilChart, waterChart, busy = false, seconds = POLL_SECONDS;
-let lastRows = [], currentUser = null, ledSaveTimer;
-let ledSaveInFlight = false, ledSavePending = false;
+let soilChart, lampChart;
+let busy = false, seconds = POLL_SECONDS, lastRows = [], currentUser = null;
+let ledSaveTimer, ledSaveInFlight = false, ledSavePending = false;
+let controlMode = 'manual', plantingDate = '';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const waterPercent = distance => distance < 0 ? null : clamp(((TANK_HEIGHT_CM - distance) / TANK_HEIGHT_CM) * 100, 0, 100);
-const soilState = value => value < 35 ? ['Kering', 'red'] : value <= 65 ? ['Ideal', 'green'] : ['Basah', 'blue'];
+const optionalNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+function measured(value, min, max = Infinity) {
+  const number = optionalNumber(value);
+  return number !== null && number >= min && number <= max ? number : null;
+}
+const waterPercent = distance => distance === null ? null : clamp(((TANK_HEIGHT_CM - distance) / TANK_HEIGHT_CM) * 100, 0, 100);
+const readingText = (value, unit) => value == null ? 'Belum ada data'
+  : `${value.toLocaleString('id-ID', { maximumFractionDigits: 1 })} ${unit}`;
+const POT_READINGS = [['soil', '%'], ['temperature', '°C'], ['lux', 'lux'], ['distance', 'cm']];
+
+function wibToday() {
+  const parts = Object.fromEntries(wibDateFormatter.formatToParts(new Date())
+    .filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+function hstFromDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return null;
+  const start = Date.parse(`${date}T00:00:00Z`);
+  const today = Date.parse(`${wibToday()}T00:00:00Z`);
+  if (!Number.isFinite(start) || start > today) return null;
+  return Math.floor((today - start) / 86400000) + 1;
+}
+function profileForHst(hst) {
+  if (hst <= 7) return { phase: 'Bibit', red: 45, blue: 45, white: 60, farRed: 0, schedule: '06.00–18.00' };
+  if (hst <= 28) return { phase: 'Vegetatif', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–20.00' };
+  if (hst <= 35) return { phase: 'Transisi uji', red: 50, blue: 30, white: 80, farRed: 25, schedule: '06.00–20.00' };
+  return { phase: 'Panen/perpanjangan', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–18.00' };
+}
 
 function normalizeLog(row) {
-  const soil = row.kelembapan_tanah;
-  const distance = row.jarak_air;
   const pwm = ['pwm_red', 'pwm_blue', 'pwm_white', 'pwm_farred'].map(key => row[key]);
   const date = new Date(row.created_at);
-  if (!Number.isInteger(soil) || soil < 0 || soil > 100 ||
-      !Number.isFinite(distance) || (distance !== -1 && distance < 0) ||
+  if (typeof row.created_at !== 'string' || Number.isNaN(date.getTime()) ||
       !pwm.every(value => Number.isInteger(value) && value >= 0 && value <= 255) ||
-      typeof row.status_pompa !== 'boolean' || typeof row.status_lampu !== 'boolean' ||
-      Number.isNaN(date.getTime())) throw new Error('Ada log sensor dengan format tidak valid.');
-  return { id: row.id, date, soil, distance, water: waterPercent(distance),
-    pump: row.status_pompa, lamp: row.status_lampu, pwm };
+      typeof row.status_pompa !== 'boolean' || typeof row.status_lampu !== 'boolean') {
+    throw new Error('Ada log sensor dengan format tidak valid.');
+  }
+  const legacyWater = measured(row.jarak_air, 0);
+  const pots = ['', '_2'].map((suffix, i) => ({
+    soil: measured(row[`kelembapan_tanah${suffix}`], 0, 100),
+    temperature: measured(row[`suhu_tanah${suffix}`], -55, 125),
+    lux: measured(row[`intensitas_cahaya${suffix}`], 0),
+    distance: measured(row[`jarak_lampu_${i + 1}`], 2, 400)
+  }));
+  return {
+    id: row.id, date, pots,
+    pump: row.status_pompa, lamp: row.status_lampu, pwm,
+    legacyHeight: measured(row.tinggi_tanaman, 0),
+    legacyWater,
+    legacyCanopy: ['tengah', 'depan', 'belakang', 'kiri', 'kanan']
+      .map(position => measured(row[`jarak_tajuk_${position}`], 0)),
+    hst: Number.isInteger(row.hst) ? row.hst : null,
+    phase: typeof row.fase_tanaman === 'string' ? row.fase_tanaman : '-',
+    ledMode: typeof row.mode_led === 'string' ? row.mode_led : '-'
+  };
 }
 
 function refreshIcons() { if (window.lucide?.createIcons) window.lucide.createIcons(); }
@@ -51,29 +95,51 @@ function renderLedControls(levels = readLedLevels()) {
     $(`${channel}Level`).textContent = `${value}%`;
   }
 }
+function renderControlState() {
+  $('ledMode').value = controlMode;
+  $('plantingDate').value = plantingDate;
+  const hst = hstFromDate(plantingDate);
+  if (controlMode === 'hst' && hst) {
+    const profile = profileForHst(hst);
+    renderLedControls(profile);
+    $('profileSummary').textContent = `HST ${hst} Â· ${profile.phase} Â· R/B/W/FR ${profile.red}/${profile.blue}/${profile.white}/${profile.farRed}% Â· ${profile.schedule} WIB`;
+  } else {
+    renderLedControls(readLedLevels());
+    $('profileSummary').textContent = controlMode === 'hst'
+      ? 'Tanggal tanam belum valid.' : 'Mode manual — mengikuti slider.';
+  }
+  const enabled = Boolean(currentUser);
+  $('ledMode').disabled = !enabled;
+  $('plantingDate').disabled = !enabled || controlMode !== 'hst';
+  for (const channel of Object.keys(DEFAULT_LED_LEVELS)) {
+    $(`${channel}Slider`).disabled = !enabled || controlMode === 'hst';
+  }
+}
 function setLedAccess(user) {
   const enabled = Boolean(user);
-  for (const channel of Object.keys(DEFAULT_LED_LEVELS)) $(`${channel}Slider`).disabled = !enabled;
   const status = $('ledStorageStatus');
   status.className = `inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`;
   status.textContent = enabled ? 'Tersimpan di Supabase' : 'Login untuk kontrol';
   $('authButton').textContent = enabled ? 'Logout' : 'Login admin';
+  renderControlState();
 }
 function requireSupabase() {
   if (!supabaseClient) throw new Error('Supabase SDK belum termuat. Cek koneksi internet.');
   return supabaseClient;
 }
-async function loadLedLevels() {
+async function loadLedSettings() {
   if (!currentUser) return;
   const { data, error } = await requireSupabase().from('led_settings')
-    .select('red,blue,white,far_red').eq('user_id', currentUser.id).maybeSingle();
+    .select('red,blue,white,far_red,mode,planting_date').eq('user_id', currentUser.id).maybeSingle();
   if (error) throw error;
   const levels = data ? { red: data.red, blue: data.blue, white: data.white, farRed: data.far_red }
     : { ...DEFAULT_LED_LEVELS };
+  controlMode = data?.mode === 'hst' ? 'hst' : 'manual';
+  plantingDate = data?.planting_date || '';
   localStorage.setItem(LED_KEY, JSON.stringify(levels));
-  renderLedControls(levels);
+  renderControlState();
 }
-async function saveLedLevels() {
+async function saveLedSettings() {
   if (!currentUser) return;
   if (ledSaveInFlight) { ledSavePending = true; return; }
   ledSaveInFlight = true;
@@ -83,12 +149,17 @@ async function saveLedLevels() {
       const levels = readLedLevels();
       const { error } = await requireSupabase().from('led_settings').upsert({
         user_id: currentUser.id, red: levels.red, blue: levels.blue,
-        white: levels.white, far_red: levels.farRed, updated_at: new Date().toISOString()
+        white: levels.white, far_red: levels.farRed, mode: controlMode,
+        planting_date: plantingDate || null, updated_at: new Date().toISOString()
       });
-      if (error) { alertUser(`Gagal menyimpan LED ke Supabase: ${error.message}`); break; }
+      if (error) { alertUser(`Gagal menyimpan kontrol LED: ${error.message}`); break; }
     } while (ledSavePending && currentUser);
   } catch (error) { alertUser(`Gagal menyimpan LED: ${error.message}`); }
   finally { ledSaveInFlight = false; }
+}
+function queueLedSave(delay = 350) {
+  clearTimeout(ledSaveTimer);
+  ledSaveTimer = setTimeout(saveLedSettings, delay);
 }
 function bindLedControls() {
   for (const channel of Object.keys(DEFAULT_LED_LEVELS)) {
@@ -97,10 +168,20 @@ function bindLedControls() {
       levels[channel] = Number(event.target.value);
       localStorage.setItem(LED_KEY, JSON.stringify(levels));
       $(`${channel}Level`).textContent = `${levels[channel]}%`;
-      clearTimeout(ledSaveTimer);
-      ledSaveTimer = setTimeout(saveLedLevels, 400);
+      queueLedSave();
     });
   }
+  $('ledMode').addEventListener('change', event => {
+    controlMode = event.target.value === 'hst' ? 'hst' : 'manual';
+    if (controlMode === 'hst' && !plantingDate) plantingDate = wibToday();
+    renderControlState();
+    queueLedSave(0);
+  });
+  $('plantingDate').addEventListener('change', event => {
+    plantingDate = event.target.value;
+    renderControlState();
+    queueLedSave(0);
+  });
 }
 
 function alertUser(message) {
@@ -129,112 +210,96 @@ function connectionFromTelemetry(latest, now = Date.now()) {
   if (!latest) return 'empty';
   return now - latest.date.getTime() >= ESP32_STALE_MS ? 'stale' : 'online';
 }
-function setPump(on) {
-  $('pumpStatus').textContent = on ? 'ON' : 'OFF';
-  $('pumpStatus').className = `mt-2 text-3xl font-bold ${on ? 'text-emerald-600' : ''}`;
-  $('pumpDot').className = `h-3 w-3 rounded-full ${on ? 'bg-emerald-500 pulse-on' : 'bg-slate-300 dark:bg-slate-600'}`;
-  $('pumpDot').setAttribute('aria-label', `Pompa ${on ? 'menyala' : 'mati'}`);
-  $('pumpText').textContent = on ? 'Pompa sedang menyiram' : 'Pompa mati';
-}
 function renderCards(latest) {
-  if (!latest) {
-    $('soilValue').textContent = '--'; $('soilBadge').textContent = '-'; $('soilBar').style.width = '0%';
-    $('waterValue').textContent = '--'; $('waterBadge').textContent = '-';
-    $('waterDistance').textContent = 'Jarak sensor: -- cm'; $('waterBar').style.width = '0%';
-    $('pumpStatus').textContent = '--'; $('pumpText').textContent = 'Belum ada pembacaan';
-    $('pumpDot').className = 'h-3 w-3 rounded-full bg-slate-300 dark:bg-slate-600';
-    $('pumpDot').setAttribute('aria-label', 'Status pompa belum tersedia');
-    $('lastUpdated').textContent = 'Telemetri ESP32 terakhir: belum tersedia.';
-    return;
+  for (let i = 0; i < 2; i++) {
+    for (const [key, unit] of POT_READINGS) {
+      $(`${key}Value${i + 1}`).textContent = readingText(latest?.pots[i][key], unit);
+    }
   }
-  const [state, color] = soilState(latest.soil);
-  $('soilValue').textContent = latest.soil.toFixed(1);
-  $('soilBar').style.width = `${latest.soil}%`;
-  $('soilBar').className = `h-full rounded-full transition-all duration-500 ${color === 'red' ? 'bg-red-500' : color === 'blue' ? 'bg-sky-500' : 'bg-emerald-500'}`;
-  $('soilBadge').textContent = state;
-  $('soilBadge').className = `rounded-full px-2.5 py-1 text-xs font-bold ${color === 'red' ? 'bg-red-100 text-red-700' : color === 'blue' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'}`;
-  if (latest.water === null) {
-    $('waterValue').textContent = '--'; $('waterBadge').textContent = 'Sensor gagal';
-    $('waterDistance').textContent = 'Sensor ultrasonik tidak terbaca';
-    $('waterBar').style.width = '0%';
-  } else {
-    const low = latest.water <= 20;
-    $('waterValue').textContent = latest.water.toFixed(1);
-    $('waterBadge').textContent = low ? 'Hampir kosong' : 'Tangki aman';
-    $('waterDistance').textContent = `Jarak sensor: ${latest.distance.toFixed(1)} cm`;
-    $('waterBar').style.width = `${latest.water}%`;
-    $('waterBar').className = `h-full rounded-full transition-all duration-500 ${low ? 'bg-red-500' : 'bg-sky-500'}`;
-  }
-  setPump(latest.pump);
-  $('lastUpdated').textContent = `Telemetri ESP32 terakhir: ${timeFormatter.format(latest.date)} WIB`;
-}
-function chartOptions(unit) {
-  return { responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
-    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.parsed.y} ${unit}` } } },
-    scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } },
-      y: { beginAtZero: true, grid: { color: 'rgba(148,163,184,.15)' }, ticks: { callback: value => `${value}${unit}` } } } };
+  $('pumpStatus').textContent = latest ? (latest.pump ? 'ON' : 'OFF') : 'Belum ada data';
+  $('pumpText').textContent = latest ? 'Status pada telemetri terakhir.' : 'Menunggu telemetri.';
+  $('lastUpdated').textContent = latest
+    ? `Telemetri ESP32 terakhir: ${timeFormatter.format(latest.date)} WIB`
+    : 'Telemetri ESP32 terakhir: belum tersedia.';
 }
 function initCharts() {
-  soilChart = new Chart($('soilChart'), { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,.12)', fill: true, tension: .35, pointRadius: 2 }] }, options: chartOptions('%') });
-  waterChart = new Chart($('waterChart'), { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#0ea5e9', backgroundColor: 'rgba(14,165,233,.12)', fill: true, tension: .35, pointRadius: 2 }] }, options: chartOptions('%') });
+  function createPotChart(id, unit) {
+    return new Chart($(id), {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'Pot A', borderColor: '#10b981', data: [], spanGaps: false, pointRadius: 2 },
+        { label: 'Pot B', borderColor: '#a78bfa', data: [], spanGaps: false, pointRadius: 2 }
+      ] },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y} ${unit}` } } },
+        scales: { x: { ticks: { maxTicksLimit: 6 } }, y: { title: { display: true, text: unit } } } }
+    });
+  }
+  soilChart = createPotChart('soilChart', '%');
+  lampChart = createPotChart('lampChart', 'cm');
 }
 function updateCharts(rows) {
-  if (!soilChart || !waterChart) return;
   const chronological = [...rows].reverse();
   const labels = chronological.map(row => chartFormatter.format(row.date));
-  soilChart.data.labels = labels;
-  soilChart.data.datasets[0].data = chronological.map(row => row.soil);
-  waterChart.data.labels = labels;
-  waterChart.data.datasets[0].data = chronological.map(row => row.water);
-  soilChart.update('none'); waterChart.update('none');
+  for (const [chart, key] of [[soilChart, 'soil'], [lampChart, 'distance']]) {
+    if (!chart) continue;
+    chart.data.labels = labels;
+    chart.data.datasets.forEach((series, i) => {
+      series.data = chronological.map(row => row.pots[i][key]);
+    });
+    chart.update('none');
+  }
 }
 function renderTable(rows) {
   const body = $('historyBody');
   body.replaceChildren();
   if (!rows.length) {
-    const cell = document.createElement('td'); cell.colSpan = 7;
-    cell.className = 'px-4 py-8 text-center text-slate-500';
-    cell.textContent = 'Belum ada log sensor.';
-    const tr = document.createElement('tr'); tr.append(cell); body.append(tr);
-    return;
+    const cell = document.createElement('td'); cell.colSpan = 14;
+    cell.className = 'px-4 py-8 text-center text-slate-500'; cell.textContent = 'Belum ada log sensor.';
+    const tr = document.createElement('tr'); tr.append(cell); body.append(tr); return;
   }
   for (const row of rows) {
-    const values = [timeFormatter.format(row.date), `${row.soil}%`,
-      row.distance < 0 ? 'Tidak terbaca' : `${row.distance.toFixed(1)} cm`,
-      row.water === null ? '-' : `${row.water.toFixed(1)}%`,
-      row.pump ? 'ON' : 'OFF', row.lamp ? 'ON' : 'OFF', row.pwm.join('/')];
-    const tr = document.createElement('tr');
-    tr.className = 'border-t border-slate-100 dark:border-slate-800';
+    const values = [timeFormatter.format(row.date),
+      ...row.pots.flatMap(pot => POT_READINGS.map(([key, unit]) => readingText(pot[key], unit))),
+      row.hst ? `${row.hst} / ${row.phase}` : row.phase,
+      row.pump ? 'ON' : 'OFF', row.pwm.join('/'),
+      readingText(row.legacyWater, 'cm'), readingText(row.legacyHeight, 'cm')];
+    const tr = document.createElement('tr'); tr.className = 'border-t border-slate-100 dark:border-slate-800';
     for (const value of values) {
-      const td = document.createElement('td');
-      td.className = 'whitespace-nowrap px-4 py-3'; td.textContent = value; tr.append(td);
+      const td = document.createElement('td'); td.className = 'whitespace-nowrap px-4 py-3';
+      td.textContent = value; tr.append(td);
     }
     body.append(tr);
   }
 }
-function csvCell(value) { return `"${String(value).replaceAll('"', '""')}"`; }
+function csvCell(value) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
 function csvText(rows) {
-  const header = ['created_at_wib', 'kelembapan_tanah', 'jarak_air_cm', 'level_air_persen',
-    'status_pompa', 'status_lampu', 'pwm_red', 'pwm_blue', 'pwm_white', 'pwm_farred'];
-  const lines = rows.map(row => [timeFormatter.format(row.date), row.soil, row.distance,
-    row.water === null ? '' : row.water.toFixed(1), row.pump, row.lamp, ...row.pwm]
-    .map(csvCell).join(','));
+  const header = ['created_at_wib', 'kelembapan_tanah', 'suhu_tanah_c', 'lux', 'tinggi_tanaman_cm',
+    'tajuk_tengah_cm', 'tajuk_depan_cm', 'tajuk_belakang_cm', 'tajuk_kiri_cm', 'tajuk_kanan_cm',
+    'jarak_air_cm', 'level_air_persen', 'hst', 'fase', 'mode_led', 'status_pompa', 'status_lampu',
+    'pwm_red', 'pwm_blue', 'pwm_white', 'pwm_farred',
+    'kelembapan_tanah_2', 'suhu_tanah_2_c', 'lux_2', 'jarak_lampu_1_cm', 'jarak_lampu_2_cm'];
+  const lines = rows.map(row => [timeFormatter.format(row.date),
+    row.pots[0].soil, row.pots[0].temperature, row.pots[0].lux, row.legacyHeight, ...row.legacyCanopy,
+    row.legacyWater, waterPercent(row.legacyWater)?.toFixed(1), row.hst, row.phase, row.ledMode,
+    row.pump, row.lamp, ...row.pwm, row.pots[1].soil, row.pots[1].temperature, row.pots[1].lux,
+    row.pots[0].distance, row.pots[1].distance].map(csvCell).join(','));
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
 function exportCsv() {
   if (!lastRows.length) return;
   const blob = new Blob([csvText(lastRows)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url; link.download = 'smartpot-logs.csv'; link.click();
+  const link = document.createElement('a'); link.href = url; link.download = 'smartpot-logs.csv'; link.click();
   URL.revokeObjectURL(url);
 }
 async function fetchLogs() {
-  const url = `${SUPABASE_URL}/rest/v1/smartpot_logs?select=id,created_at,kelembapan_tanah,jarak_air,status_pompa,status_lampu,pwm_red,pwm_blue,pwm_white,pwm_farred&order=created_at.desc,id.desc&limit=30`;
-  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(TELEMETRY_FETCH_TIMEOUT_MS), headers: {
-    apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json'
-  } });
-  if (!response.ok) throw new Error(`Supabase merespons HTTP ${response.status}. Periksa tabel dan policy SELECT smartpot_logs.`);
+  // The additive schema lets the same query read pre-migration and historical rows.
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/smartpot_logs?select=*&order=created_at.desc,id.desc&limit=30`, {
+    cache: 'no-store', signal: AbortSignal.timeout(TELEMETRY_FETCH_TIMEOUT_MS),
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' }
+  });
+  if (!response.ok) throw new Error(`Supabase merespons HTTP ${response.status}. Periksa smartpot_logs dan akses SELECT.`);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('Format respons smartpot_logs tidak valid.');
   return rows.map(normalizeLog);
@@ -265,7 +330,7 @@ async function syncAuth() {
   if (!supabaseClient) { setLedAccess(null); return; }
   const { data: { user } } = await supabaseClient.auth.getUser();
   currentUser = user; setLedAccess(user);
-  if (user) await loadLedLevels();
+  if (user) await loadLedSettings();
 }
 function openAuthDialog() {
   $('authDialog').showModal(); $('authEmail').focus();
@@ -277,8 +342,7 @@ function bindEvents() {
   $('themeButton').onclick = toggleTheme;
   $('authButton').onclick = async () => {
     if (!currentUser) { openAuthDialog(); return; }
-    await requireSupabase().auth.signOut();
-    currentUser = null; setLedAccess(null);
+    await requireSupabase().auth.signOut(); currentUser = null; setLedAccess(null);
   };
   $('closeAuth').onclick = () => $('authDialog').close();
   $('authForm').onsubmit = async event => {
@@ -295,8 +359,7 @@ function bindEvents() {
 }
 function init() {
   document.documentElement.classList.toggle('dark', (localStorage.getItem(THEME_KEY) || 'dark') === 'dark');
-  bindEvents(); bindLedControls(); renderLedControls(); setLedAccess(null);
-  refreshIcons(); renderCards(null); renderTable([]);
+  bindEvents(); bindLedControls(); setLedAccess(null); refreshIcons(); renderCards(null); renderTable([]);
   try { initCharts(); } catch { alertUser('Grafik belum tersedia. Periksa pemuatan Chart.js.'); }
   syncAuth().catch(error => alertUser(`Login Supabase belum siap: ${error.message}`));
   setInterval(() => { seconds = Math.max(0, seconds - 1); $('countdown').textContent = seconds; }, 1000);
