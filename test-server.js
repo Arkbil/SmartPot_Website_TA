@@ -314,6 +314,7 @@ test('Serial Monitor reads USB text and releases the port on disconnect', async 
   for (const id of ['toggle', 'clear', 'status', 'output']) {
     elements.set(`serial-${id}`, {
       textContent: '', scrollTop: 0, scrollHeight: 0, clientHeight: 0,
+      append(text) { this.textContent += text; },
       addEventListener(type, callback) { this[type] = callback; }
     });
   }
@@ -354,6 +355,7 @@ test('Serial Monitor reads USB text and releases the port on disconnect', async 
 test('Wi-Fi Serial Monitor preserves diagnostic snapshots and clears them on logout', async () => {
   const status = { textContent: '', insertAdjacentHTML() {} };
   const output = { textContent: '', scrollHeight: 400, clientHeight: 180, scrollTop: 0 };
+  const older = { addEventListener() {} };
   const firstSnapshot = '[DIAG BOOT] Uptime 0 s\nSuhu Pot B: konversi belum selesai\n' +
     '[DIAG] Uptime 15 s\nUltrasonik B: aktif | ECHO timeout / tidak ada pulsa\n' +
     'POST terakhir: HTTP 201 | suhu_tanah_2=null | jarak_lampu_2=null\n';
@@ -371,14 +373,21 @@ test('Wi-Fi Serial Monitor preserves diagnostic snapshots and clears them on log
   };
   runInNewContext(readFileSync(path.join(__dirname, 'public', 'serial-monitor.js'), 'utf8'), {
     document: {
-      getElementById: id => id === 'serial-wifi-output' ? output : status,
+      getElementById: id => ({ 'serial-wifi-output': output, 'serial-wifi-older': older })[id] || status,
       addEventListener() {}, hidden: false
     },
     window: { isSecureContext: false }, navigator: {}, setTimeout, AbortSignal,
     setInterval(callback) { refreshOnInterval = callback; },
     supabaseClient: {
       auth: { onAuthStateChange(callback) { authChanged = callback; } },
-      from(table) { assert.equal(table, 'smartpot_serial_log'); return request; }
+      from(table) {
+        if (table === 'smartpot_serial_history') return {
+          select() { return this; }, order() { return this; }, limit() { return this; },
+          abortSignal() { return Promise.resolve({ error: { code: 'PGRST205' } }); }
+        };
+        assert.equal(table, 'smartpot_serial_log');
+        return request;
+      }
     }
   });
   assert.equal(reads, 0);
@@ -395,4 +404,54 @@ test('Wi-Fi Serial Monitor preserves diagnostic snapshots and clears them on log
   authChanged('SIGNED_OUT', null);
   assert.equal(output.textContent, '');
   assert.match(status.textContent, /Login/);
+});
+
+test('Wi-Fi Serial Monitor loads earlier batches and appends all new raw text', async () => {
+  const status = { textContent: '', insertAdjacentHTML() {} };
+  const output = { textContent: '', scrollHeight: 400, clientHeight: 180, scrollTop: 0,
+    append(text) { this.textContent += text; }, prepend(text) { this.textContent = text + this.textContent; } };
+  const older = { addEventListener(_, callback) { this.click = callback; } };
+  let authChanged;
+  let refresh;
+  const queries = [];
+  const batch = id => ({ id, logged_at: new Date().toISOString(), content: `[${id}] raw\n` });
+  runInNewContext(readFileSync(path.join(__dirname, 'public', 'serial-monitor.js'), 'utf8'), {
+    document: {
+      getElementById: id => ({ 'serial-wifi-output': output, 'serial-wifi-older': older })[id] || status,
+      addEventListener() {}, hidden: false
+    },
+    window: { isSecureContext: false }, navigator: {}, setTimeout, AbortSignal,
+    setInterval(callback) { refresh = callback; },
+    supabaseClient: {
+      auth: { onAuthStateChange(callback) { authChanged = callback; } },
+      from(table) {
+        assert.equal(table, 'smartpot_serial_history');
+        const query = {};
+        return {
+          select() { return this; }, limit() { return this; },
+          order(_, options) { query.ascending = options.ascending; return this; },
+          lt(_, id) { query.before = id; return this; },
+          gt(_, id) { query.after = id; return this; },
+          async abortSignal() {
+            queries.push(query);
+            const data = query.before ? [batch(1)] : query.after ? [batch(52), batch(53)]
+              : Array.from({ length: 50 }, (_, index) => batch(51 - index));
+            return { data, error: null };
+          }
+        };
+      }
+    }
+  });
+  authChanged('SIGNED_IN', { user: { id: 'test-user' } });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(older.hidden, false);
+  assert.match(output.textContent, /^\[2\] raw\n/);
+  await refresh();
+  await older.click();
+  assert.deepEqual(queries.map(({ ascending, before, after }) => [ascending, before, after]),
+    [[false, undefined, undefined], [true, undefined, 51], [false, 2, undefined]]);
+  assert.equal(output.textContent, Array.from({ length: 53 }, (_, index) => batch(index + 1).content).join(''));
+  assert.equal(older.hidden, true);
+  authChanged('SIGNED_OUT', null);
+  assert.equal(output.textContent, '');
 });

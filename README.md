@@ -18,6 +18,12 @@ Pilih rentang cepat dari 15 menit hingga 7 hari, masukkan waktu mulai dan akhir 
 
 Satu baris CSV mewakili satu log Supabase. Kolom perlakuan mencatat penetapan Pot A sebagai pembanding dan Pot B sebagai perlakuan. Bacaan sensor yang kosong diberi status `tidak_tersedia`; angka 0 tetap disimpan sebagai angka dengan status `ada`. Kolom `jeda_dari_log_sebelumnya_detik` memakai selisih timestamp penyimpanan antarbaris, dalam resolusi milidetik. Baris paling lama di dalam ekspor tidak memiliki pembanding sehingga jedanya kosong.
 
+## Log ESP32 lewat Wi-Fi
+
+Jalankan [supabase-serial-history.sql](supabase-serial-history.sql) setelah `supabase-serial-monitor.sql`, lalu pasang firmware yang mendukung histori log. Setelah login, buka **Serial Monitor**. Log terbaru muncul otomatis dan tombol **Muat log lebih lama** memuat halaman sebelumnya. Baris `[SENSOR]` memuat ADC, kelembapan, suhu, lux, dan jarak lampu dari kedua pot. Cuplikan lama terakhir ikut disimpan saat batch pertama masuk.
+
+ESP32 mencoba ulang batch yang gagal. Saat antrean RAM penuh, jumlah pesan yang terlewat dilaporkan setelah koneksi pulih. Pesan sebelum firmware berjalan dan keluaran langsung dari pustaka sistem tersedia lewat serial lokal.
+
 ## Jalankan lokal
 
 ```bash
