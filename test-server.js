@@ -196,24 +196,47 @@ test('Typed LED percentages are synchronized and manual controls stay disabled i
   assert.equal(controls.readLedLevels().red, 100);
 });
 
-test('Dashboard requests 30 logs and CSV requests up to 1000 on demand', async () => {
+test('CSV converts WIB bounds and paginates independently of the dashboard', async () => {
   const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
   const button = { disabled: false, textContent: 'Ekspor CSV' };
+  const status = { textContent: '' };
+  const elements = { exportButton: button, exportStatus: status, exportRange: { value: 'custom' },
+    exportFrom: { value: '2026-12-05T08:00' }, exportTo: { value: '2026-12-05T09:00' } };
+  const row = { created_at: '2026-12-05T01:24:00.123456+00:00', status_pompa: false, status_lampu: false,
+    pwm_red: 0, pwm_blue: 0, pwm_white: 0, pwm_farred: 0 };
   const queries = [];
   let downloaded = false;
-  const { fetchLogs, exportCsv } = runInNewContext(script.replace(/\binit\(\);\s*$/,
-    'lastRows = [{}]; ({ fetchLogs, exportCsv });'), {
+  const { fetchLogs, exportCsv, csvRange } = runInNewContext(script.replace(/\binit\(\);\s*$/,
+    '({ fetchLogs, exportCsv, csvRange });'), {
     window: {}, SUPABASE_URL: 'https://example.test', SUPABASE_PUBLISHABLE_KEY: 'test',
-    fetch: async url => { queries.push(new URL(url).searchParams.get('limit')); return { ok: true, json: async () => [] }; },
-    document: { getElementById: () => button, createElement: () => ({ click() { downloaded = true; } }) },
-    AbortSignal, Blob, URL
+    fetch: async url => {
+      const query = new URL(url).searchParams;
+      queries.push(query);
+      const records = queries.length === 2 ? [{ ...row, id: 6 }] : queries.length === 3 ? [{ ...row, id: 5 }] : [];
+      return { ok: true, json: async () => records };
+    },
+    document: { getElementById: id => elements[id], createElement: () => ({ click() { downloaded = true; } }) },
+    AbortSignal, Blob, URL, URLSearchParams
   });
+  assert.deepEqual([...csvRange('0.25', '', '', Date.parse('2026-12-05T01:15:00Z'))],
+    ['2026-12-05T01:00:00.000Z', '2026-12-05T01:15:00.000Z']);
+  assert.throws(() => csvRange('custom', '2026-12-05T09:00', '2026-12-05T08:00'), /waktu mulai dan akhir/);
   await fetchLogs();
-  assert.deepEqual(queries, ['30']);
   await exportCsv();
-  assert.deepEqual(queries, ['30', '1000']);
+  assert.deepEqual(queries.map(query => query.get('limit')), ['30', '1000', '1000', '1000']);
+  assert.equal(queries[0].has('created_at'), false);
+  for (const query of queries.slice(1)) {
+    assert.deepEqual(query.getAll('created_at'), ['gte.2026-12-05T01:00:00.000Z', 'lt.2026-12-05T02:00:00.000Z']);
+  }
+  assert.equal(queries[2].get('or'), `(created_at.lt."${row.created_at}",and(created_at.eq."${row.created_at}",id.lt.6))`);
+  assert.match(queries[3].get('or'), /id\.lt\.5\)\)$/);
   assert.equal(downloaded, true);
   assert.equal(button.disabled, false);
+  assert.equal(status.textContent, '2 log diekspor.');
+  downloaded = false;
+  await exportCsv();
+  assert.equal(downloaded, false);
+  assert.equal(status.textContent, 'Tidak ada log pada rentang ini.');
 });
 
 test('Serial Monitor reads USB text and releases the port on disconnect', async () => {

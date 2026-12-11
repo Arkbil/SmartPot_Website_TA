@@ -120,9 +120,28 @@
       </article>
       <div class="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru (WIB). CSV memuat hingga 1.000 log.</p></div>
-          <button id="exportButton" type="button" disabled class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Ekspor CSV</button>
+          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru (WIB).</p></div>
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="text-sm font-semibold">Rentang CSV
+              <select id="exportRange" class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
+                <option value="0.25">15 menit terakhir</option>
+                <option value="1" selected>1 jam terakhir</option>
+                <option value="6">6 jam terakhir</option>
+                <option value="24">24 jam terakhir</option>
+                <option value="168">7 hari terakhir</option>
+                <option value="custom">Tanggal dan jam pilihan</option>
+              </select>
+            </label>
+            <button id="exportButton" type="button" class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Ekspor CSV</button>
+          </div>
         </div>
+        <div id="exportCustom" hidden>
+          <div class="mb-3 flex flex-wrap gap-3">
+            <label class="text-sm font-semibold">Mulai (WIB)<input id="exportFrom" type="datetime-local" class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900" /></label>
+            <label class="text-sm font-semibold">Sampai sebelum (WIB)<input id="exportTo" type="datetime-local" class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900" /></label>
+          </div>
+        </div>
+        <p id="exportStatus" role="status" class="mb-3 empty:hidden text-sm text-slate-600 dark:text-slate-300"></p>
         <div class="overflow-x-auto" tabindex="0" aria-label="Tabel riwayat sensor">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-100 dark:bg-slate-800"><tr><th scope="col" class="whitespace-nowrap px-4 py-3">Waktu WIB</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">HST/Fase</th><th scope="col" class="whitespace-nowrap px-4 py-3">Pompa</th><th scope="col" class="whitespace-nowrap px-4 py-3">PWM R/B/W/FR</th><th scope="col" class="whitespace-nowrap px-4 py-3">Air (lama)</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi (lama)</th></tr></thead>

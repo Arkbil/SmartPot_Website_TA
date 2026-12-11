@@ -4,7 +4,7 @@ const DEFAULT_LED_LEVELS = { red: 70, blue: 55, white: 80, farRed: 25 };
 const TANK_HEIGHT_CM = 30;
 const POLL_SECONDS = 2;
 const HISTORY_LIMIT = 30;
-const CSV_LIMIT = 1_000;
+const CSV_PAGE_SIZE = 1_000;
 const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
 const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
@@ -23,7 +23,7 @@ const wibDateFormatter = new Intl.DateTimeFormat('en-CA', {
 });
 
 const charts = new Map();
-let busy = false, exporting = false, seconds = POLL_SECONDS, lastRows = [], currentUser = null;
+let busy = false, exporting = false, seconds = POLL_SECONDS, currentUser = null;
 let ledSaveTimer, ledSaveInFlight = false, ledSavePending = false;
 let controlMode = 'manual', plantingDate = '';
 
@@ -319,29 +319,66 @@ function csvText(rows) {
   ].map(csvCell).join(','));
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
+function csvRange(selection, from, to, now = Date.now()) {
+  const custom = selection === 'custom';
+  const start = custom ? Date.parse(`${from}+07:00`) : now - Number(selection) * 3_600_000;
+  const end = custom ? Date.parse(`${to}+07:00`) : now;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+    throw new Error('Pilih waktu mulai dan akhir yang valid. Waktu akhir harus setelah waktu mulai.');
+  }
+  return [new Date(start).toISOString(), new Date(end).toISOString()];
+}
+async function fetchExportLogs([from, to], reportCount) {
+  const rows = [];
+  let cursor;
+  for (;;) {
+    const query = new URLSearchParams();
+    query.append('created_at', `gte.${from}`);
+    query.append('created_at', `lt.${to}`);
+    if (cursor) {
+      const timestamp = JSON.stringify(cursor.timestamp);
+      query.set('or', `(created_at.lt.${timestamp},and(created_at.eq.${timestamp},id.lt.${cursor.id}))`);
+    }
+    const page = await fetchLogs(CSV_PAGE_SIZE, query);
+    if (!page.length) return rows;
+    const next = page.at(-1);
+    if (!/^\d+$/.test(String(next.id)) || (cursor && next.id === cursor.id)) {
+      throw new Error('Urutan log Supabase tidak valid.');
+    }
+    rows.push(...page);
+    cursor = next;
+    reportCount(rows.length);
+  }
+}
 async function exportCsv() {
-  if (exporting || !lastRows.length) return;
+  if (exporting) return;
   exporting = true;
   const button = $('exportButton');
+  const status = $('exportStatus');
   button.disabled = true;
-  button.textContent = 'Mengambil log…';
+  status.textContent = 'Mengambil log…';
   try {
-    const rows = await fetchLogs(CSV_LIMIT);
+    const range = csvRange($('exportRange').value, $('exportFrom').value, $('exportTo').value);
+    const rows = await fetchExportLogs(range, count => { status.textContent = `Mengambil log… ${count} baris.`; });
+    if (!rows.length) { status.textContent = 'Tidak ada log pada rentang ini.'; return; }
     const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = 'smartpot-logs.csv'; link.click();
     URL.revokeObjectURL(url);
+    status.textContent = `${rows.length} log diekspor.`;
   } catch (error) {
-    alertUser(`Gagal mengekspor CSV: ${error.message}`);
+    status.textContent = `Gagal mengekspor CSV: ${error.message}`;
   } finally {
     exporting = false;
-    button.disabled = !lastRows.length;
-    button.textContent = 'Ekspor CSV';
+    button.disabled = false;
   }
 }
-async function fetchLogs(limit = HISTORY_LIMIT) {
+async function fetchLogs(limit = HISTORY_LIMIT, query = new URLSearchParams()) {
   // The additive schema lets the same query read pre-migration and historical rows.
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/smartpot_logs?select=*&order=created_at.desc,id.desc&limit=${limit}`, {
+  query.set('select', '*');
+  query.set('order', 'created_at.desc,id.desc');
+  query.set('limit', limit);
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/smartpot_logs?${query}`, {
     cache: 'no-store', signal: AbortSignal.timeout(TELEMETRY_FETCH_TIMEOUT_MS),
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' }
   });
@@ -357,8 +394,7 @@ async function refresh() {
   try {
     rows = await fetchLogs();
     setConnection(connectionFromTelemetry(rows[0]));
-    lastRows = rows; renderCards(rows[0]); updateCharts(rows); renderTable(rows);
-    $('exportButton').disabled = exporting || rows.length === 0;
+    renderCards(rows[0]); updateCharts(rows); renderTable(rows);
     clearAlert();
   } catch (error) {
     if (!rows) setConnection('error');
@@ -385,6 +421,7 @@ function openAuthDialog() {
 function bindEvents() {
   $('refreshButton').onclick = refresh;
   $('exportButton').onclick = exportCsv;
+  $('exportRange').onchange = event => { $('exportCustom').hidden = event.target.value !== 'custom'; };
   $('themeButton').onclick = toggleTheme;
   $('authButton').onclick = async () => {
     if (!currentUser) { openAuthDialog(); return; }

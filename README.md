@@ -2,7 +2,7 @@
 
 Repository deployment khusus untuk dashboard IoT Smart Pot. Website memakai Supabase untuk autentikasi, kontrol LED, dan pembacaan telemetri.
 
-Dashboard mendukung kontrol manual 0–100% melalui slider atau input angka, serta mode otomatis berdasarkan HST. Pot A dan Pot B masing-masing menampilkan kelembapan tanah, suhu tanah, lux, jarak lampu, dan tinggi tanaman. Dashboard mengambil data setiap 2 detik. Grafik dan tabel memakai 30 log terbaru, sementara ekspor CSV mengambil hingga 1.000 log terbaru saat diminta.
+Dashboard mendukung kontrol manual 0–100% melalui slider atau input angka, serta mode otomatis berdasarkan HST. Pot A dan Pot B masing-masing menampilkan kelembapan tanah, suhu tanah, lux, jarak lampu, dan tinggi tanaman. Dashboard mengambil data setiap 2 detik. Grafik dan tabel memakai 30 log terbaru. Interval penyimpanan mengikuti POST perangkat.
 
 ## Supabase
 
@@ -11,6 +11,8 @@ Untuk proyek yang sudah mendukung dua pot, jalankan [supabase-plant-height.sql](
 `tinggi_tanaman_1` adalah tinggi Pot A dan `tinggi_tanaman_2` adalah tinggi Pot B, dalam cm. `tinggi_tanaman` tetap tersedia sebagai riwayat. Pot tanpa bacaan valid tampil sebagai **Belum ada data**. Jarak lampu dan kelembapan ditampilkan sesuai nilai firmware.
 
 ## Ekspor CSV
+
+Pilih rentang cepat dari 15 menit hingga 7 hari, atau masukkan waktu mulai dan akhir dalam WIB. Waktu mulai termasuk dalam ekspor dan waktu akhir menjadi batas eksklusif. Website mengambil log pada rentang tersebut per halaman hingga selesai.
 
 Satu baris CSV mewakili satu log Supabase. Kolom perlakuan mencatat penetapan Pot A sebagai pembanding dan Pot B sebagai perlakuan. Bacaan sensor yang kosong diberi status `tidak_tersedia`; angka 0 tetap disimpan sebagai angka dengan status `ada`. Kolom `jeda_dari_log_sebelumnya_detik` memakai selisih timestamp penyimpanan antarbaris, dalam resolusi milidetik. Baris paling lama di dalam ekspor tidak memiliki pembanding sehingga jedanya kosong.
 
