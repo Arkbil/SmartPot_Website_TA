@@ -8,7 +8,9 @@ Dashboard mendukung kontrol manual 0–100% melalui slider atau input angka, ser
 
 Untuk proyek yang sudah mendukung dua pot, jalankan [supabase-plant-height.sql](supabase-plant-height.sql) melalui **Supabase Dashboard → SQL Editor**. Untuk skema Smart Pot lama, jalankan `supabase-setup.sql` dan `supabase-two-pots.sql` terlebih dahulu.
 
-`tinggi_tanaman_1` adalah tinggi Pot A dan `tinggi_tanaman_2` adalah tinggi Pot B, dalam cm. `tinggi_tanaman` tetap tersedia sebagai riwayat. Pot tanpa bacaan valid tampil sebagai **Belum ada data**. Jarak lampu dan kelembapan ditampilkan sesuai nilai firmware.
+Dashboard mengestimasi tinggi tiap pot dengan rumus `max(0, 55 − jarak_lampu)` dalam cm. Rumus memakai jarak yang diterima dari ESP32, termasuk offset jika sudah diterapkan firmware. Pot tanpa bacaan jarak valid tampil sebagai **Belum ada data**.
+
+CSV mencatat estimasi pada `tinggi_tanaman_1_cm` dan `tinggi_tanaman_2_cm`, serta acuan 55 cm. Nilai asli kolom Supabase `tinggi_tanaman_1` dan `tinggi_tanaman_2` tetap tersedia di kolom CSV yang berakhiran `_firmware_cm`. Kolom `tinggi_tanaman` tetap tersedia sebagai riwayat.
 
 ## Ekspor CSV
 

@@ -2,6 +2,7 @@ const THEME_KEY = 'smartPotTheme';
 const LED_KEY = 'smartPotLedLevels';
 const DEFAULT_LED_LEVELS = { red: 70, blue: 55, white: 80, farRed: 25 };
 const TANK_HEIGHT_CM = 30;
+const SENSOR_TO_SOIL_CM = 55;
 const POLL_SECONDS = 2;
 const HISTORY_LIMIT = 30;
 const CSV_PAGE_SIZE = 1_000;
@@ -38,9 +39,9 @@ const readingText = (value, unit) => value == null ? 'Belum ada data'
   : `${value.toLocaleString('id-ID', { maximumFractionDigits: 1 })} ${unit}`;
 const POT_READINGS = [
   ['soil', '%', 'soilChart', 100],
-  ['temperature', '°C', 'temperatureChart', 100],
+  ['temperature', '°C', 'temperatureChart', 40],
   ['lux', 'lux', 'luxChart', 500],
-  ['distance', 'cm', 'lampChart', 100],
+  ['distance', 'cm', 'lampChart', SENSOR_TO_SOIL_CM],
   ['height', 'cm', 'heightChart', 100]
 ];
 
@@ -72,13 +73,17 @@ function normalizeLog(row) {
     throw new Error('Ada log sensor dengan format tidak valid.');
   }
   const legacyWater = measured(row.jarak_air, 0);
-  const pots = ['', '_2'].map((suffix, i) => ({
-    soil: measured(row[`kelembapan_tanah${suffix}`], 0, 100),
-    temperature: measured(row[`suhu_tanah${suffix}`], -55, 125),
-    lux: measured(row[`intensitas_cahaya${suffix}`], 0),
-    distance: measured(row[`jarak_lampu_${i + 1}`], i === 0 ? 0 : 2, 400),
-    height: measured(row[`tinggi_tanaman_${i + 1}`], 0)
-  }));
+  const pots = ['', '_2'].map((suffix, i) => {
+    const distance = measured(row[`jarak_lampu_${i + 1}`], i === 0 ? 0 : 2, 400);
+    return {
+      soil: measured(row[`kelembapan_tanah${suffix}`], 0, 100),
+      temperature: measured(row[`suhu_tanah${suffix}`], -55, 125),
+      lux: measured(row[`intensitas_cahaya${suffix}`], 0),
+      distance,
+      height: distance === null ? null : Number(Math.max(0, SENSOR_TO_SOIL_CM - distance).toFixed(3)),
+      firmwareHeight: measured(row[`tinggi_tanaman_${i + 1}`], 0)
+    };
+  });
   return {
     id: row.id, date, timestamp: row.created_at, pots,
     pump: row.status_pompa, lamp: row.status_lampu, pwm,
@@ -307,7 +312,8 @@ function csvText(rows) {
     'kelembapan_tanah_2', 'suhu_tanah_2_c', 'lux_2', 'jarak_lampu_1_cm', 'jarak_lampu_2_cm',
     'tinggi_tanaman_1_cm', 'tinggi_tanaman_2_cm', 'id', 'created_at_iso',
     'perlakuan_pot_a', 'perlakuan_pot_b', 'jeda_dari_log_sebelumnya_detik',
-    ...['a', 'b'].flatMap(pot => statusColumns.map(metric => `status_${metric}_pot_${pot}`))];
+    ...['a', 'b'].flatMap(pot => statusColumns.map(metric => `status_${metric}_pot_${pot}`)),
+    'acuan_sensor_ke_tanah_cm', 'tinggi_tanaman_1_firmware_cm', 'tinggi_tanaman_2_firmware_cm'];
   const lines = rows.map((row, index) => [timeFormatter.format(row.date),
     row.pots[0].soil, row.pots[0].temperature, row.pots[0].lux, row.legacyHeight, ...row.legacyCanopy,
     row.legacyWater, waterPercent(row.legacyWater)?.toFixed(1), row.hst, row.phase, row.ledMode,
@@ -315,7 +321,8 @@ function csvText(rows) {
     row.pots[0].distance, row.pots[1].distance, row.pots[0].height, row.pots[1].height,
     row.id, row.timestamp, 'pembanding_tanpa_far_red', 'perlakuan_dengan_far_red',
     rows[index + 1] ? (row.date - rows[index + 1].date) / 1000 : null,
-    ...row.pots.flatMap(pot => POT_READINGS.map(([key]) => pot[key] === null ? 'tidak_tersedia' : 'ada'))
+    ...row.pots.flatMap(pot => POT_READINGS.map(([key]) => pot[key] === null ? 'tidak_tersedia' : 'ada')),
+    SENSOR_TO_SOIL_CM, ...row.pots.map(pot => pot.firmwareHeight)
   ].map(csvCell).join(','));
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
