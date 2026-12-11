@@ -43,6 +43,8 @@ test('Render web service HTTP contract', async t => {
   assert.match(homeBody, /id="serial-monitor"/);
   assert.match(homeBody, /Jarak lampu 1/);
   assert.match(homeBody, /Jarak lampu 2/);
+  assert.match(homeBody, /id="history"[^>]*>\s*<article class="[^"]*lg:col-span-2"[^>]*>[^]*?id="heightChart"/);
+  assert.ok(homeBody.indexOf('id="heightChart"') < homeBody.indexOf('id="soilChart"'));
   assert.match(homeBody, /src="\.\/serial-monitor\.js"/);
 
   const serial = await fetch(`${baseUrl}/serial-monitor.js`);
