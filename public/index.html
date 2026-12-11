@@ -123,16 +123,16 @@
       </article>
       <div class="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5 lg:col-span-2">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru (WIB).</p></div>
+          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terakhir (WIB). Website mengecek log baru tiap 2 detik.</p><p id="exportCheckpoint" class="text-sm text-slate-500 dark:text-slate-400"></p></div>
           <div class="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-end sm:gap-3">
             <label class="text-sm font-semibold">Rentang CSV
               <select id="exportRange" class="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
                 <option value="0.25">15 menit terakhir</option>
-                <option value="1" selected>1 jam terakhir</option>
+                <option value="1">1 jam terakhir</option>
                 <option value="6">6 jam terakhir</option>
                 <option value="24">24 jam terakhir</option>
                 <option value="168">7 hari terakhir</option>
-                <option value="all">Semua data</option>
+                <option value="all" selected>Semua data eksperimen</option>
                 <option value="custom">Tanggal dan jam pilihan</option>
               </select>
             </label>

@@ -14,7 +14,7 @@ CSV mencatat estimasi pada `tinggi_tanaman_1_cm` dan `tinggi_tanaman_2_cm`, sert
 
 ## Ekspor CSV
 
-Pilih rentang cepat dari 15 menit hingga 7 hari, masukkan waktu mulai dan akhir dalam WIB, atau pilih **Semua data** untuk mengambil seluruh log yang tersedia hingga ekspor dimulai. Waktu mulai termasuk dalam ekspor dan waktu akhir menjadi batas eksklusif. Website mengambil log per halaman hingga selesai.
+Pilihan **Semua data eksperimen** mengambil log dari checkpoint 11 Desember 2026 pukul 20:47:31 WIB hingga ekspor dimulai. Rentang cepat dan rentang manual memakai checkpoint yang sama sebagai batas paling awal. Waktu mulai termasuk dalam ekspor dan waktu akhir menjadi batas eksklusif. Website mengambil log per halaman hingga selesai.
 
 Satu baris CSV mewakili satu log Supabase. Kolom perlakuan mencatat penetapan Pot A sebagai pembanding dan Pot B sebagai perlakuan. Bacaan sensor yang kosong diberi status `tidak_tersedia`; angka 0 tetap disimpan sebagai angka dengan status `ada`. Kolom `jeda_dari_log_sebelumnya_detik` memakai selisih timestamp penyimpanan antarbaris, dalam resolusi milidetik. Baris paling lama di dalam ekspor tidak memiliki pembanding sehingga jedanya kosong.
 

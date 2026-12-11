@@ -257,8 +257,8 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
   const button = { disabled: false, textContent: 'Ekspor CSV' };
   const status = { textContent: '' };
   const elements = { exportButton: button, exportStatus: status, exportRange: { value: 'custom' },
-    exportFrom: { value: '2026-12-05T08:00' }, exportTo: { value: '2026-12-05T09:00' } };
-  const row = { created_at: '2026-12-05T01:24:00.123456+00:00', status_pompa: false, status_lampu: false,
+    exportFrom: { value: '2026-12-11T20:00' }, exportTo: { value: '2026-12-11T21:00' } };
+  const row = { created_at: '2026-12-11T13:50:00.123456+00:00', status_pompa: false, status_lampu: false,
     pwm_red: 0, pwm_blue: 0, pwm_white: 0, pwm_farred: 0 };
   const queries = [];
   let downloaded = false;
@@ -270,22 +270,25 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
       queries.push(query);
       const id = { 2: 6, 3: 5, 5: 6, 6: 1 }[queries.length];
       const records = id ? [{
-        ...row, id, created_at: id === 1 ? '2025-12-01T00:00:00Z' : row.created_at
+        ...row, id, created_at: id === 1 ? '2026-12-11T13:47:31.291965+00:00' : row.created_at
       }] : [];
       return { ok: true, json: async () => records };
     },
     document: { getElementById: id => elements[id], createElement: () => ({ click() { downloaded = true; } }) },
     AbortSignal, Blob, URL, URLSearchParams
   });
-  assert.deepEqual([...csvRange('0.25', '', '', Date.parse('2026-12-05T01:15:00Z'))],
-    ['2026-12-05T01:00:00.000Z', '2026-12-05T01:15:00.000Z']);
+  assert.deepEqual([...csvRange('0.25', '', '', Date.parse('2026-12-11T14:15:00Z'))],
+    ['2026-12-11T14:00:00.000Z', '2026-12-11T14:15:00.000Z']);
+  assert.deepEqual([...csvRange('1', '', '', Date.parse('2026-12-11T14:15:00Z'))],
+    ['2026-12-11T13:47:31.000Z', '2026-12-11T14:15:00.000Z']);
+  assert.throws(() => csvRange('custom', '2026-12-11T20:00', '2026-12-11T20:30'), /setelah checkpoint/);
   assert.throws(() => csvRange('custom', '2026-12-05T09:00', '2026-12-05T08:00'), /waktu mulai dan akhir/);
   await fetchLogs();
   await exportCsv();
   assert.deepEqual(queries.map(query => query.get('limit')), ['30', '1000', '1000', '1000']);
   assert.equal(queries[0].has('created_at'), false);
   for (const query of queries.slice(1)) {
-    assert.deepEqual(query.getAll('created_at'), ['gte.2026-12-05T01:00:00.000Z', 'lt.2026-12-05T02:00:00.000Z']);
+    assert.deepEqual(query.getAll('created_at'), ['gte.2026-12-11T13:47:31.000Z', 'lt.2026-12-11T14:00:00.000Z']);
   }
   assert.equal(queries[2].get('or'), `(created_at.lt."${row.created_at}",and(created_at.eq."${row.created_at}",id.lt.6))`);
   assert.match(queries[3].get('or'), /id\.lt\.5\)\)$/);
@@ -293,15 +296,15 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
   assert.equal(button.disabled, false);
   assert.equal(status.textContent, '2 log diekspor.');
   elements.exportRange.value = 'all';
-  assert.deepEqual([...csvRange('all', '', '', Date.parse('2026-12-05T01:15:00Z'))],
-    [null, '2026-12-05T01:15:00.000Z']);
+  assert.deepEqual([...csvRange('all', '', '', Date.parse('2026-12-11T14:15:00Z'))],
+    ['2026-12-11T13:47:31.000Z', '2026-12-11T14:15:00.000Z']);
   downloaded = false;
   await exportCsv();
   assert.equal(downloaded, true);
   assert.equal(status.textContent, '2 log diekspor.');
-  assert.equal(queries[4].getAll('created_at').length, 1);
-  assert.match(queries[4].get('created_at'), /^lt\./);
-  assert.equal(queries[5].get('created_at'), queries[4].get('created_at'));
+  assert.equal(queries[4].getAll('created_at').length, 2);
+  assert.equal(queries[4].get('created_at'), 'gte.2026-12-11T13:47:31.000Z');
+  assert.deepEqual(queries[5].getAll('created_at'), queries[4].getAll('created_at'));
   assert.match(queries[5].get('or'), /id\.lt\.6\)\)$/);
   downloaded = false;
   await exportCsv();

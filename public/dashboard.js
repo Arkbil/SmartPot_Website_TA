@@ -8,6 +8,7 @@ const HISTORY_LIMIT = 30;
 const CHART_WINDOW_MS = 30_000;
 const CHART_WINDOW_COUNT = 30;
 const LOG_PAGE_SIZE = 1_000;
+const CSV_CHECKPOINT = '2026-12-11T20:47:31+07:00';
 const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
 const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
@@ -372,21 +373,23 @@ function csvText(rows) {
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
 function csvRange(selection, from, to, now = Date.now()) {
-  if (selection === 'all') return [null, new Date(now).toISOString()];
+  const checkpoint = Date.parse(CSV_CHECKPOINT);
   const custom = selection === 'custom';
-  const start = custom ? Date.parse(`${from}+07:00`) : now - Number(selection) * 3_600_000;
+  const start = selection === 'all' ? checkpoint
+    : custom ? Date.parse(`${from}+07:00`) : now - Number(selection) * 3_600_000;
   const end = custom ? Date.parse(`${to}+07:00`) : now;
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
     throw new Error('Pilih waktu mulai dan akhir yang valid. Waktu akhir harus setelah waktu mulai.');
   }
-  return [new Date(start).toISOString(), new Date(end).toISOString()];
+  if (end <= checkpoint) throw new Error('Pilih waktu akhir setelah checkpoint eksperimen.');
+  return [new Date(Math.max(start, checkpoint)).toISOString(), new Date(end).toISOString()];
 }
 async function fetchLogRange([from, to], reportCount) {
   const rows = [];
   let cursor;
   for (;;) {
     const query = new URLSearchParams();
-    if (from !== null) query.append('created_at', `gte.${from}`);
+    query.append('created_at', `gte.${from}`);
     query.append('created_at', `lt.${to}`);
     if (cursor) {
       const timestamp = JSON.stringify(cursor.timestamp);
@@ -474,6 +477,7 @@ function openAuthDialog() {
 function bindEvents() {
   $('refreshButton').onclick = refresh;
   $('exportButton').onclick = exportCsv;
+  $('exportCheckpoint').textContent = `Mulai ekspor: ${timeFormatter.format(new Date(CSV_CHECKPOINT))} WIB.`;
   $('exportRange').onchange = event => { $('exportCustom').hidden = event.target.value !== 'custom'; };
   $('themeButton').onclick = toggleTheme;
   $('authButton').onclick = async () => {
