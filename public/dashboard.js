@@ -2,7 +2,9 @@ const THEME_KEY = 'smartPotTheme';
 const LED_KEY = 'smartPotLedLevels';
 const DEFAULT_LED_LEVELS = { red: 70, blue: 55, white: 80, farRed: 25 };
 const TANK_HEIGHT_CM = 30;
-const POLL_SECONDS = 4;
+const POLL_SECONDS = 2;
+const HISTORY_LIMIT = 30;
+const CSV_LIMIT = 1_000;
 const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
 const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
@@ -20,8 +22,8 @@ const wibDateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
 });
 
-let soilChart, lampChart;
-let busy = false, seconds = POLL_SECONDS, lastRows = [], currentUser = null;
+const charts = new Map();
+let busy = false, exporting = false, seconds = POLL_SECONDS, lastRows = [], currentUser = null;
 let ledSaveTimer, ledSaveInFlight = false, ledSavePending = false;
 let controlMode = 'manual', plantingDate = '';
 
@@ -34,7 +36,13 @@ function measured(value, min, max = Infinity) {
 const waterPercent = distance => distance === null ? null : clamp(((TANK_HEIGHT_CM - distance) / TANK_HEIGHT_CM) * 100, 0, 100);
 const readingText = (value, unit) => value == null ? 'Belum ada data'
   : `${value.toLocaleString('id-ID', { maximumFractionDigits: 1 })} ${unit}`;
-const POT_READINGS = [['soil', '%'], ['temperature', '°C'], ['lux', 'lux'], ['distance', 'cm']];
+const POT_READINGS = [
+  ['soil', '%', 'soilChart', 100],
+  ['temperature', '°C', 'temperatureChart', 100],
+  ['lux', 'lux', 'luxChart', 500],
+  ['distance', 'cm', 'lampChart', 100],
+  ['height', 'cm', 'heightChart', 100]
+];
 
 function wibToday() {
   const parts = Object.fromEntries(wibDateFormatter.formatToParts(new Date())
@@ -68,10 +76,11 @@ function normalizeLog(row) {
     soil: measured(row[`kelembapan_tanah${suffix}`], 0, 100),
     temperature: measured(row[`suhu_tanah${suffix}`], -55, 125),
     lux: measured(row[`intensitas_cahaya${suffix}`], 0),
-    distance: measured(row[`jarak_lampu_${i + 1}`], 2, 400)
+    distance: measured(row[`jarak_lampu_${i + 1}`], i === 0 ? 0 : 2, 400),
+    height: measured(row[`tinggi_tanaman_${i + 1}`], 0)
   }));
   return {
-    id: row.id, date, pots,
+    id: row.id, date, timestamp: row.created_at, pots,
     pump: row.status_pompa, lamp: row.status_lampu, pwm,
     legacyHeight: measured(row.tinggi_tanaman, 0),
     legacyWater,
@@ -89,10 +98,10 @@ function readLedLevels() {
   catch { return { ...DEFAULT_LED_LEVELS }; }
 }
 function renderLedControls(levels = readLedLevels()) {
-  for (const [channel, raw] of Object.entries(levels)) {
-    const value = clamp(Number(raw) || 0, 0, 100);
+  for (const channel of Object.keys(DEFAULT_LED_LEVELS)) {
+    const value = clamp(Number(levels[channel]) || 0, 0, 100);
     $(`${channel}Slider`).value = value;
-    $(`${channel}Level`).textContent = `${value}%`;
+    $(`${channel}Level`).value = value;
   }
 }
 function renderControlState() {
@@ -113,6 +122,7 @@ function renderControlState() {
   $('plantingDate').disabled = !enabled || controlMode !== 'hst';
   for (const channel of Object.keys(DEFAULT_LED_LEVELS)) {
     $(`${channel}Slider`).disabled = !enabled || controlMode === 'hst';
+    $(`${channel}Level`).disabled = !enabled || controlMode === 'hst';
   }
 }
 function setLedAccess(user) {
@@ -163,12 +173,25 @@ function queueLedSave(delay = 350) {
 }
 function bindLedControls() {
   for (const channel of Object.keys(DEFAULT_LED_LEVELS)) {
-    $(`${channel}Slider`).addEventListener('input', event => {
+    const slider = $(`${channel}Slider`);
+    const number = $(`${channel}Level`);
+    function commit(value) {
       const levels = readLedLevels();
-      levels[channel] = Number(event.target.value);
+      levels[channel] = value;
       localStorage.setItem(LED_KEY, JSON.stringify(levels));
-      $(`${channel}Level`).textContent = `${levels[channel]}%`;
+      slider.value = number.value = value;
       queueLedSave();
+    }
+    slider.addEventListener('input', () => commit(Number(slider.value)));
+    number.addEventListener('change', () => {
+      if (number.value === '' || !Number.isFinite(number.valueAsNumber)) {
+        number.value = slider.value;
+        return;
+      }
+      commit(clamp(Math.round(number.valueAsNumber), 0, 100));
+    });
+    number.addEventListener('keydown', event => {
+      if (event.key === 'Enter') number.blur();
     });
   }
   $('ledMode').addEventListener('change', event => {
@@ -223,29 +246,31 @@ function renderCards(latest) {
     : 'Telemetri ESP32 terakhir: belum tersedia.';
 }
 function initCharts() {
-  function createPotChart(id, unit) {
-    return new Chart($(id), {
+  for (const [key, unit, id, max] of POT_READINGS) {
+    const chart = new Chart($(id), {
       type: 'line',
       data: { labels: [], datasets: [
         { label: 'Pot A', borderColor: '#10b981', data: [], spanGaps: false, pointRadius: 2 },
         { label: 'Pot B', borderColor: '#a78bfa', data: [], spanGaps: false, pointRadius: 2 }
       ] },
       options: { responsive: true, maintainAspectRatio: false,
-        plugins: { tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y} ${unit}` } } },
-        scales: { x: { ticks: { maxTicksLimit: 6 } }, y: { title: { display: true, text: unit } } } }
+        plugins: { tooltip: { callbacks: {
+          title: items => chartFormatter.format(items[0].parsed.x),
+          label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y} ${unit}`
+        } } },
+        scales: {
+          x: { type: 'linear', ticks: { maxTicksLimit: 6, callback: value => chartFormatter.format(value) } },
+          y: { min: 0, max, title: { display: true, text: unit } }
+        } }
     });
+    charts.set(key, chart);
   }
-  soilChart = createPotChart('soilChart', '%');
-  lampChart = createPotChart('lampChart', 'cm');
 }
 function updateCharts(rows) {
   const chronological = [...rows].reverse();
-  const labels = chronological.map(row => chartFormatter.format(row.date));
-  for (const [chart, key] of [[soilChart, 'soil'], [lampChart, 'distance']]) {
-    if (!chart) continue;
-    chart.data.labels = labels;
+  for (const [key, chart] of charts) {
     chart.data.datasets.forEach((series, i) => {
-      series.data = chronological.map(row => row.pots[i][key]);
+      series.data = chronological.map(row => ({ x: row.date.getTime(), y: row.pots[i][key] }));
     });
     chart.update('none');
   }
@@ -254,7 +279,7 @@ function renderTable(rows) {
   const body = $('historyBody');
   body.replaceChildren();
   if (!rows.length) {
-    const cell = document.createElement('td'); cell.colSpan = 14;
+    const cell = document.createElement('td'); cell.colSpan = 16;
     cell.className = 'px-4 py-8 text-center text-slate-500'; cell.textContent = 'Belum ada log sensor.';
     const tr = document.createElement('tr'); tr.append(cell); body.append(tr); return;
   }
@@ -278,24 +303,39 @@ function csvText(rows) {
     'tajuk_tengah_cm', 'tajuk_depan_cm', 'tajuk_belakang_cm', 'tajuk_kiri_cm', 'tajuk_kanan_cm',
     'jarak_air_cm', 'level_air_persen', 'hst', 'fase', 'mode_led', 'status_pompa', 'status_lampu',
     'pwm_red', 'pwm_blue', 'pwm_white', 'pwm_farred',
-    'kelembapan_tanah_2', 'suhu_tanah_2_c', 'lux_2', 'jarak_lampu_1_cm', 'jarak_lampu_2_cm'];
+    'kelembapan_tanah_2', 'suhu_tanah_2_c', 'lux_2', 'jarak_lampu_1_cm', 'jarak_lampu_2_cm',
+    'tinggi_tanaman_1_cm', 'tinggi_tanaman_2_cm', 'id', 'created_at_iso'];
   const lines = rows.map(row => [timeFormatter.format(row.date),
     row.pots[0].soil, row.pots[0].temperature, row.pots[0].lux, row.legacyHeight, ...row.legacyCanopy,
     row.legacyWater, waterPercent(row.legacyWater)?.toFixed(1), row.hst, row.phase, row.ledMode,
     row.pump, row.lamp, ...row.pwm, row.pots[1].soil, row.pots[1].temperature, row.pots[1].lux,
-    row.pots[0].distance, row.pots[1].distance].map(csvCell).join(','));
+    row.pots[0].distance, row.pots[1].distance, row.pots[0].height, row.pots[1].height,
+    row.id, row.timestamp].map(csvCell).join(','));
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
-function exportCsv() {
-  if (!lastRows.length) return;
-  const blob = new Blob([csvText(lastRows)], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a'); link.href = url; link.download = 'smartpot-logs.csv'; link.click();
-  URL.revokeObjectURL(url);
+async function exportCsv() {
+  if (exporting || !lastRows.length) return;
+  exporting = true;
+  const button = $('exportButton');
+  button.disabled = true;
+  button.textContent = 'Mengambil log…';
+  try {
+    const rows = await fetchLogs(CSV_LIMIT);
+    const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'smartpot-logs.csv'; link.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    alertUser(`Gagal mengekspor CSV: ${error.message}`);
+  } finally {
+    exporting = false;
+    button.disabled = !lastRows.length;
+    button.textContent = 'Ekspor CSV';
+  }
 }
-async function fetchLogs() {
+async function fetchLogs(limit = HISTORY_LIMIT) {
   // The additive schema lets the same query read pre-migration and historical rows.
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/smartpot_logs?select=*&order=created_at.desc,id.desc&limit=30`, {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/smartpot_logs?select=*&order=created_at.desc,id.desc&limit=${limit}`, {
     cache: 'no-store', signal: AbortSignal.timeout(TELEMETRY_FETCH_TIMEOUT_MS),
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' }
   });
@@ -312,7 +352,7 @@ async function refresh() {
     rows = await fetchLogs();
     setConnection(connectionFromTelemetry(rows[0]));
     lastRows = rows; renderCards(rows[0]); updateCharts(rows); renderTable(rows);
-    $('exportButton').disabled = rows.length === 0;
+    $('exportButton').disabled = exporting || rows.length === 0;
     clearAlert();
   } catch (error) {
     if (!rows) setConnection('error');

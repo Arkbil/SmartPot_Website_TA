@@ -95,22 +95,112 @@ test('Two-pot telemetry preserves zero, missing sensors and legacy data separate
   assert.equal(old.pots[1].soil, null);
   assert.equal(old.legacyWater, 20);
   assert.equal(old.legacyHeight, 6);
+  assert.equal(old.pots[0].height, null);
+  assert.equal(old.pots[1].height, null);
   const fresh = normalizeLog({ ...base, kelembapan_tanah: null, kelembapan_tanah_2: 0,
     suhu_tanah: -2, suhu_tanah_2: 27, intensitas_cahaya: 0, intensitas_cahaya_2: 120,
-    jarak_air: null, jarak_lampu_1: 41.25, jarak_lampu_2: null });
+    jarak_air: null, jarak_lampu_1: 0, jarak_lampu_2: null,
+    tinggi_tanaman_1: 0, tinggi_tanaman_2: 12.345 });
   assert.equal(fresh.pots[0].soil, null);
   assert.equal(fresh.pots[0].temperature, -2);
   assert.equal(fresh.pots[0].lux, 0);
   assert.equal(fresh.pots[1].soil, 0);
   assert.equal(fresh.pots[1].temperature, 27);
   assert.equal(fresh.pots[1].lux, 120);
-  assert.equal(fresh.pots[0].distance, 41.25);
+  assert.equal(fresh.pots[0].distance, 0);
   assert.equal(fresh.pots[1].distance, null);
+  assert.equal(fresh.pots[0].height, 0);
+  assert.equal(fresh.pots[1].height, 12.345);
   assert.equal(fresh.legacyWater, null);
   assert.equal(readingText(0, 'lux'), '0 lux');
   assert.equal(readingText(null, 'cm'), 'Belum ada data');
   assert.match(csvText([fresh, old]), /"jarak_lampu_1_cm","jarak_lampu_2_cm"/);
-  assert.match(csvText([fresh]), /,"0","27","120","41\.25",""/);
+  assert.match(csvText([fresh]), /"tinggi_tanaman_1_cm","tinggi_tanaman_2_cm","id","created_at_iso"/);
+  assert.match(csvText([fresh]), /,"0","27","120","0","","0","12\.345",""/);
+});
+
+test('Five sensor charts have fixed scales and preserve gaps and elapsed time', () => {
+  const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
+  const { initCharts, updateCharts, normalizeLog, charts, POLL_SECONDS } = runInNewContext(
+    script.replace(/\binit\(\);\s*$/, '({ initCharts, updateCharts, normalizeLog, charts, POLL_SECONDS });'),
+    { window: {}, document: { getElementById: id => id }, Chart: class {
+      constructor(id, { data, options }) { Object.assign(this, { id, data, options }); }
+      update() {}
+    } }
+  );
+  const base = { status_pompa: false, status_lampu: false,
+    pwm_red: 0, pwm_blue: 0, pwm_white: 0, pwm_farred: 0 };
+  const previous = normalizeLog({ ...base, created_at: '2026-12-05T01:00:00Z' });
+  const recent = normalizeLog({ ...base, created_at: '2026-12-05T01:00:13Z', tinggi_tanaman_1: 0, intensitas_cahaya: 600 });
+  initCharts();
+  updateCharts([recent, previous]);
+  assert.equal(POLL_SECONDS, 2);
+  assert.equal(charts.size, 5);
+  for (const [key, chart] of charts) {
+    assert.equal(chart.options.scales.y.min, 0);
+    assert.equal(chart.options.scales.y.max, key === 'lux' ? 500 : 100);
+    assert.equal(chart.data.datasets[0].spanGaps, false);
+    assert.equal(chart.data.datasets[0].data[1].x - chart.data.datasets[0].data[0].x, 13_000);
+  }
+  assert.equal(charts.get('height').data.datasets[0].data[0].y, null);
+  assert.equal(charts.get('height').data.datasets[0].data[1].y, 0);
+  assert.equal(charts.get('height').data.datasets[1].data[1].y, null);
+  assert.equal(charts.get('lux').data.datasets[0].data[1].y, 600);
+});
+
+test('Typed LED percentages are synchronized and manual controls stay disabled in HST', () => {
+  const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
+  const elements = new Map();
+  const storage = new Map();
+  let saves = 0;
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { listeners: {},
+      addEventListener(event, callback) { this.listeners[event] = callback; } });
+    return elements.get(id);
+  };
+  const controls = runInNewContext(script.replace(/\binit\(\);\s*$/,
+    'currentUser = { id: "test" }; ({ bindLedControls, renderControlState, readLedLevels });'), {
+    window: {}, document: { getElementById: element },
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    clearTimeout() {}, setTimeout() { saves++; }
+  });
+  controls.bindLedControls();
+  controls.renderControlState();
+  const red = element('redLevel');
+  Object.assign(red, { value: '104', valueAsNumber: 104 });
+  red.listeners.change();
+  assert.equal(red.value, 100);
+  assert.equal(element('redSlider').value, 100);
+  assert.equal(controls.readLedLevels().red, 100);
+  assert.equal(saves, 1);
+  red.value = '';
+  red.listeners.change();
+  assert.equal(red.value, 100);
+  assert.equal(saves, 1);
+  element('ledMode').listeners.change({ target: { value: 'hst' } });
+  assert.equal(red.disabled, true);
+  assert.equal(element('redSlider').disabled, true);
+  assert.equal(controls.readLedLevels().red, 100);
+});
+
+test('Dashboard requests 30 logs and CSV requests up to 1000 on demand', async () => {
+  const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
+  const button = { disabled: false, textContent: 'Ekspor CSV' };
+  const queries = [];
+  let downloaded = false;
+  const { fetchLogs, exportCsv } = runInNewContext(script.replace(/\binit\(\);\s*$/,
+    'lastRows = [{}]; ({ fetchLogs, exportCsv });'), {
+    window: {}, SUPABASE_URL: 'https://example.test', SUPABASE_PUBLISHABLE_KEY: 'test',
+    fetch: async url => { queries.push(new URL(url).searchParams.get('limit')); return { ok: true, json: async () => [] }; },
+    document: { getElementById: () => button, createElement: () => ({ click() { downloaded = true; } }) },
+    AbortSignal, Blob, URL
+  });
+  await fetchLogs();
+  assert.deepEqual(queries, ['30']);
+  await exportCsv();
+  assert.deepEqual(queries, ['30', '1000']);
+  assert.equal(downloaded, true);
+  assert.equal(button.disabled, false);
 });
 
 test('Serial Monitor reads USB text and releases the port on disconnect', async () => {

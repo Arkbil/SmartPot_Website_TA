@@ -2,11 +2,13 @@
 
 Repository deployment khusus untuk dashboard IoT Smart Pot. Website memakai Supabase untuk autentikasi, kontrol LED, dan pembacaan telemetri.
 
-Dashboard mendukung kontrol manual 0–100%, mode otomatis berdasarkan HST, serta grafik dan ekspor CSV. Pot A (tanpa far-red) dan Pot B (dengan far-red) masing-masing menampilkan kelembapan tanah, suhu tanah, lux, dan jarak dari lampu.
+Dashboard mendukung kontrol manual 0–100% melalui slider atau input angka, serta mode otomatis berdasarkan HST. Pot A dan Pot B masing-masing menampilkan kelembapan tanah, suhu tanah, lux, jarak lampu, dan tinggi tanaman. Dashboard mengambil data setiap 2 detik. Grafik dan tabel memakai 30 log terbaru, sementara ekspor CSV mengambil hingga 1.000 log terbaru saat diminta.
 
 ## Supabase
 
-Untuk skema Smart Pot lama, jalankan `supabase-setup.sql` lalu `supabase-two-pots.sql` melalui **Supabase Dashboard > SQL Editor**. Migrasi mempertahankan log historis.
+Untuk proyek yang sudah mendukung dua pot, jalankan [supabase-plant-height.sql](supabase-plant-height.sql) melalui **Supabase Dashboard → SQL Editor**. Untuk skema Smart Pot lama, jalankan `supabase-setup.sql` dan `supabase-two-pots.sql` terlebih dahulu.
+
+`tinggi_tanaman_1` adalah tinggi Pot A dan `tinggi_tanaman_2` adalah tinggi Pot B, dalam cm. `tinggi_tanaman` tetap tersedia sebagai riwayat. Pot tanpa bacaan valid tampil sebagai **Belum ada data**. Jarak lampu dan kelembapan ditampilkan sesuai nilai firmware.
 
 ## Jalankan lokal
 

@@ -31,7 +31,7 @@
           <a href="#sensors" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><i data-lucide="activity" class="h-4 w-4"></i> Sensor</a>
           <a href="#serial-monitor" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><i data-lucide="terminal" class="h-4 w-4"></i> Serial Monitor</a>
         </nav>
-        <p class="mt-5 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">Intensitas LED tersimpan di Supabase setelah login. Sensor diperbarui setiap 4 detik.</p>
+        <p class="mt-5 border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">Intensitas LED tersimpan di Supabase setelah login. Sensor diperbarui setiap 2 detik.</p>
       </aside>
       <div class="min-w-0">
     <header id="overview" class="mb-7 flex flex-col gap-5 rounded-3xl border border-emerald-100 bg-white/80 p-5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80 sm:flex-row sm:items-center sm:justify-between">
@@ -49,7 +49,7 @@
 
     <section class="mb-7 flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white/70 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900/70 sm:flex-row sm:items-center sm:justify-between">
       <p id="lastUpdated" class="text-slate-600 dark:text-slate-300">Telemetri ESP32 terakhir: belum tersedia.</p>
-      <p class="font-medium text-slate-500 dark:text-slate-400">Pembaruan otomatis dalam <span id="countdown" class="font-bold text-emerald-600">4</span> detik</p>
+      <p class="font-medium text-slate-500 dark:text-slate-400">Pembaruan otomatis dalam <span id="countdown" class="font-bold text-emerald-600">2</span> detik</p>
     </section>
     <div id="alert" role="alert" class="mb-6 hidden rounded-2xl border px-4 py-3 text-sm"></div>
 
@@ -61,10 +61,10 @@
         <div class="rounded-xl bg-white px-4 py-3 dark:bg-slate-900"><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Profil aktif</p><p id="profileSummary" class="mt-1 font-semibold">Mode manual — mengikuti slider.</p></div>
       </div>
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <label class="rounded-2xl border border-red-100 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-500/10"><span class="flex items-center justify-between"><span class="font-bold text-red-700 dark:text-red-300">Red</span><output id="redLevel" class="rounded-lg bg-white px-2 py-1 text-sm font-bold text-red-700 shadow-sm dark:bg-slate-900 dark:text-red-300">0%</output></span><input id="redSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-red-600" aria-label="Intensitas LED Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Merah, dukung pembungaan.</span></label>
-        <label class="rounded-2xl border border-blue-100 bg-blue-50 p-4 dark:border-blue-900/50 dark:bg-blue-500/10"><span class="flex items-center justify-between"><span class="font-bold text-blue-700 dark:text-blue-300">Blue</span><output id="blueLevel" class="rounded-lg bg-white px-2 py-1 text-sm font-bold text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300">0%</output></span><input id="blueSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-blue-600" aria-label="Intensitas LED Blue" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Biru, dukung fase vegetatif.</span></label>
-        <label class="rounded-2xl border border-amber-100 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-500/10"><span class="flex items-center justify-between"><span class="font-bold text-amber-700 dark:text-amber-300">White</span><output id="whiteLevel" class="rounded-lg bg-white px-2 py-1 text-sm font-bold text-amber-700 shadow-sm dark:bg-slate-900 dark:text-amber-300">0%</output></span><input id="whiteSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-amber-500" aria-label="Intensitas LED White" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Putih, spektrum seimbang.</span></label>
-        <label class="rounded-2xl border border-fuchsia-100 bg-fuchsia-50 p-4 dark:border-fuchsia-900/50 dark:bg-fuchsia-500/10"><span class="flex items-center justify-between"><span class="font-bold text-fuchsia-700 dark:text-fuchsia-300">Far Red</span><output id="farRedLevel" class="rounded-lg bg-white px-2 py-1 text-sm font-bold text-fuchsia-700 shadow-sm dark:bg-slate-900 dark:text-fuchsia-300">0%</output></span><input id="farRedSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-fuchsia-600" aria-label="Intensitas LED Far Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Far red, respons morfologi.</span></label>
+        <div class="rounded-2xl border border-red-100 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-500/10"><span class="flex items-center justify-between"><span class="font-bold text-red-700 dark:text-red-300">Red</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-red-700 shadow-sm dark:bg-slate-900 dark:text-red-300"><input id="redLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED Red" class="w-14 bg-transparent text-right disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="redSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-red-600" aria-label="Intensitas LED Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Merah, dukung pembungaan.</span></div>
+        <div class="rounded-2xl border border-blue-100 bg-blue-50 p-4 dark:border-blue-900/50 dark:bg-blue-500/10"><span class="flex items-center justify-between"><span class="font-bold text-blue-700 dark:text-blue-300">Blue</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300"><input id="blueLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED Blue" class="w-14 bg-transparent text-right disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="blueSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-blue-600" aria-label="Intensitas LED Blue" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Biru, dukung fase vegetatif.</span></div>
+        <div class="rounded-2xl border border-amber-100 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-500/10"><span class="flex items-center justify-between"><span class="font-bold text-amber-700 dark:text-amber-300">White</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-amber-700 shadow-sm dark:bg-slate-900 dark:text-amber-300"><input id="whiteLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED White" class="w-14 bg-transparent text-right disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="whiteSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-amber-500" aria-label="Intensitas LED White" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Putih, spektrum seimbang.</span></div>
+        <div class="rounded-2xl border border-fuchsia-100 bg-fuchsia-50 p-4 dark:border-fuchsia-900/50 dark:bg-fuchsia-500/10"><span class="flex items-center justify-between"><span class="font-bold text-fuchsia-700 dark:text-fuchsia-300">Far Red</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-fuchsia-700 shadow-sm dark:bg-slate-900 dark:text-fuchsia-300"><input id="farRedLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED Far Red" class="w-14 bg-transparent text-right disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="farRedSlider" type="range" min="0" max="100" value="0" class="mt-5 w-full accent-fuchsia-600" aria-label="Intensitas LED Far Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Far red, respons morfologi.</span></div>
       </div>
     </section>
 
@@ -77,6 +77,7 @@
           <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Suhu tanah 1</dt><dd id="temperatureValue1" class="font-semibold">Belum ada data</dd></div>
           <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Intensitas cahaya 1</dt><dd id="luxValue1" class="font-semibold">Belum ada data</dd></div>
           <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Jarak lampu 1</dt><dd id="distanceValue1" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Tinggi tanaman 1</dt><dd id="heightValue1" class="font-semibold">Belum ada data</dd></div>
         </dl>
       </article>
       <article class="metric-card rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -87,6 +88,7 @@
           <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Suhu tanah 2</dt><dd id="temperatureValue2" class="font-semibold">Belum ada data</dd></div>
           <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Intensitas cahaya 2</dt><dd id="luxValue2" class="font-semibold">Belum ada data</dd></div>
           <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Jarak lampu 2</dt><dd id="distanceValue2" class="font-semibold">Belum ada data</dd></div>
+          <div class="flex flex-wrap justify-between gap-2 py-2"><dt>Tinggi tanaman 2</dt><dd id="heightValue2" class="font-semibold">Belum ada data</dd></div>
         </dl>
       </article>
       <div class="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm dark:border-slate-800 dark:bg-slate-900 sm:col-span-2">
@@ -104,14 +106,26 @@
         <h2 class="mb-3 font-bold">Tren jarak lampu</h2>
         <div class="h-64"><canvas id="lampChart" aria-label="Grafik jarak lampu Pot A dan B"></canvas></div>
       </article>
+      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 class="mb-3 font-bold">Tren suhu tanah</h2>
+        <div class="h-64"><canvas id="temperatureChart" aria-label="Grafik suhu tanah Pot A dan B"></canvas></div>
+      </article>
+      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 class="mb-3 font-bold">Tren tinggi tanaman</h2>
+        <div class="h-64"><canvas id="heightChart" aria-label="Grafik tinggi tanaman Pot A dan B"></canvas></div>
+      </article>
+      <article class="rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 class="mb-3 font-bold">Tren intensitas cahaya</h2>
+        <div class="h-64"><canvas id="luxChart" aria-label="Grafik intensitas cahaya Pot A dan B"></canvas></div>
+      </article>
       <div class="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru (WIB). Jarak air dan tinggi lama tetap tampil jika tersedia.</p></div>
+          <div><h2 class="font-bold">Riwayat sensor</h2><p class="text-sm text-slate-500 dark:text-slate-400">30 log terbaru (WIB). CSV memuat hingga 1.000 log.</p></div>
           <button id="exportButton" type="button" disabled class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Ekspor CSV</button>
         </div>
         <div class="overflow-x-auto" tabindex="0" aria-label="Tabel riwayat sensor">
           <table class="w-full text-left text-sm">
-            <thead class="bg-slate-100 dark:bg-slate-800"><tr><th scope="col" class="whitespace-nowrap px-4 py-3">Waktu WIB</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">HST/Fase</th><th scope="col" class="whitespace-nowrap px-4 py-3">Pompa</th><th scope="col" class="whitespace-nowrap px-4 py-3">PWM R/B/W/FR</th><th scope="col" class="whitespace-nowrap px-4 py-3">Air (lama)</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi (lama)</th></tr></thead>
+            <thead class="bg-slate-100 dark:bg-slate-800"><tr><th scope="col" class="whitespace-nowrap px-4 py-3">Waktu WIB</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi 1</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tanah 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Suhu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Cahaya 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Jarak lampu 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi 2</th><th scope="col" class="whitespace-nowrap px-4 py-3">HST/Fase</th><th scope="col" class="whitespace-nowrap px-4 py-3">Pompa</th><th scope="col" class="whitespace-nowrap px-4 py-3">PWM R/B/W/FR</th><th scope="col" class="whitespace-nowrap px-4 py-3">Air (lama)</th><th scope="col" class="whitespace-nowrap px-4 py-3">Tinggi (lama)</th></tr></thead>
             <tbody id="historyBody"></tbody>
           </table>
         </div>
