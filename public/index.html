@@ -101,6 +101,8 @@
       <article class="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5 lg:col-span-2">
         <h2 class="mb-3 font-bold">Tren tinggi tanaman</h2>
         <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">Estimasi dari 55 cm dikurangi jarak lampu tiap pot.</p>
+        <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">Semua grafik menampilkan rata-rata per 30 detik selama 15 menit terakhir.</p>
+        <p id="chartStatus" role="status" class="mb-2 text-sm text-slate-500 empty:hidden dark:text-slate-400"></p>
         <div class="relative h-64 sm:h-72"><canvas id="heightChart" aria-label="Grafik tinggi tanaman Pot A dan B"></canvas></div>
       </article>
       <article class="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
@@ -130,6 +132,7 @@
                 <option value="6">6 jam terakhir</option>
                 <option value="24">24 jam terakhir</option>
                 <option value="168">7 hari terakhir</option>
+                <option value="all">Semua data</option>
                 <option value="custom">Tanggal dan jam pilihan</option>
               </select>
             </label>

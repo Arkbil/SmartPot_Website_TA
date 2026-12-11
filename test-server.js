@@ -170,6 +170,53 @@ test('Five sensor charts have fixed scales and preserve gaps and elapsed time', 
   assert.equal(charts.get('lux').data.datasets[0].data[1].y, 600);
 });
 
+test('Charts average valid readings per pot in complete 30-second windows', async () => {
+  const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
+  const queries = [];
+  const status = {};
+  const now = Date.parse('2026-12-05T01:01:12Z');
+  const base = { status_pompa: false, status_lampu: false,
+    pwm_red: 0, pwm_blue: 0, pwm_white: 0, pwm_farred: 0 };
+  const rows = [
+    { id: 4, created_at: '2026-12-05T01:00:58Z', kelembapan_tanah: 60, intensitas_cahaya_2: 30 },
+    { id: 3, created_at: '2026-12-05T01:00:34Z', kelembapan_tanah: 0, intensitas_cahaya_2: 0 },
+    { id: 2, created_at: '2026-12-05T01:00:30Z', kelembapan_tanah_2: 40 },
+    { id: 1, created_at: '2026-12-05T01:00:29Z', kelembapan_tanah: 90 }
+  ];
+  let nextDelay;
+  const { initCharts, refreshCharts, scheduleCharts, charts } = runInNewContext(
+    script.replace(/\binit\(\);\s*$/, '({ initCharts, refreshCharts, scheduleCharts, charts });'), {
+      window: {}, document: { getElementById: () => status },
+      Chart: class {
+        constructor(id, { data }) { this.data = data; }
+        update() {}
+      },
+      Date: class extends Date { static now() { return now; } },
+      setTimeout(callback, delay) { nextDelay = delay; },
+      SUPABASE_URL: 'https://example.test', SUPABASE_PUBLISHABLE_KEY: 'test',
+      fetch: async url => {
+        queries.push(new URL(url).searchParams);
+        return { ok: true, json: async () => queries.length === 1 ? rows.map(row => ({ ...base, ...row })) : [] };
+      },
+      URLSearchParams, AbortSignal
+    }
+  );
+  initCharts();
+  await refreshCharts();
+  scheduleCharts();
+  assert.equal(nextDelay, 18_000);
+  assert.deepEqual(queries[0].getAll('created_at'),
+    ['gte.2026-12-05T00:46:00.000Z', 'lt.2026-12-05T01:01:00.000Z']);
+  const series = (key, pot) => charts.get(key).data.datasets[pot].data;
+  assert.equal(series('soil', 0).length, 30);
+  assert.deepEqual(Array.from(series('soil', 0).slice(-3), point => point.y), [null, 90, 30]);
+  assert.equal(series('soil', 1).at(-1).y, 40);
+  assert.equal(series('lux', 1).at(-1).y, 15);
+  assert.equal(series('lux', 0).at(-1).y, null);
+  assert.equal(series('soil', 0).at(-1).x, Date.parse('2026-12-05T01:01:00Z'));
+  assert.equal(status.textContent, '');
+});
+
 test('Typed LED percentages are synchronized and manual controls stay disabled in HST', () => {
   const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
   const elements = new Map();
@@ -221,7 +268,10 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
     fetch: async url => {
       const query = new URL(url).searchParams;
       queries.push(query);
-      const records = queries.length === 2 ? [{ ...row, id: 6 }] : queries.length === 3 ? [{ ...row, id: 5 }] : [];
+      const id = { 2: 6, 3: 5, 5: 6, 6: 1 }[queries.length];
+      const records = id ? [{
+        ...row, id, created_at: id === 1 ? '2025-12-01T00:00:00Z' : row.created_at
+      }] : [];
       return { ok: true, json: async () => records };
     },
     document: { getElementById: id => elements[id], createElement: () => ({ click() { downloaded = true; } }) },
@@ -242,6 +292,17 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
   assert.equal(downloaded, true);
   assert.equal(button.disabled, false);
   assert.equal(status.textContent, '2 log diekspor.');
+  elements.exportRange.value = 'all';
+  assert.deepEqual([...csvRange('all', '', '', Date.parse('2026-12-05T01:15:00Z'))],
+    [null, '2026-12-05T01:15:00.000Z']);
+  downloaded = false;
+  await exportCsv();
+  assert.equal(downloaded, true);
+  assert.equal(status.textContent, '2 log diekspor.');
+  assert.equal(queries[4].getAll('created_at').length, 1);
+  assert.match(queries[4].get('created_at'), /^lt\./);
+  assert.equal(queries[5].get('created_at'), queries[4].get('created_at'));
+  assert.match(queries[5].get('or'), /id\.lt\.6\)\)$/);
   downloaded = false;
   await exportCsv();
   assert.equal(downloaded, false);

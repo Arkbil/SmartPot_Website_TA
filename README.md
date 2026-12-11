@@ -2,7 +2,7 @@
 
 Repository deployment khusus untuk dashboard IoT Smart Pot. Website memakai Supabase untuk autentikasi, kontrol LED, dan pembacaan telemetri.
 
-Dashboard mendukung kontrol manual 0–100% melalui slider atau input angka, serta mode otomatis berdasarkan HST. Pot A dan Pot B masing-masing menampilkan kelembapan tanah, suhu tanah, lux, jarak lampu, dan tinggi tanaman. Dashboard mengambil data setiap 2 detik. Grafik dan tabel memakai 30 log terbaru. Interval penyimpanan mengikuti POST perangkat.
+Dashboard mendukung kontrol manual 0–100% melalui slider atau input angka, serta mode otomatis berdasarkan HST. Pot A dan Pot B masing-masing menampilkan kelembapan tanah, suhu tanah, lux, jarak lampu, dan tinggi tanaman. Kartu dan tabel 30 log terbaru diperbarui setiap 2 detik. Grafik mengambil log setiap 30 detik dan menampilkan rata-rata bacaan valid per sensor dan pot dalam 30 jendela terakhir yang sudah selesai (15 menit). Jendela tanpa bacaan valid tampil sebagai celah. Interval penyimpanan mengikuti POST perangkat.
 
 ## Supabase
 
@@ -14,7 +14,7 @@ CSV mencatat estimasi pada `tinggi_tanaman_1_cm` dan `tinggi_tanaman_2_cm`, sert
 
 ## Ekspor CSV
 
-Pilih rentang cepat dari 15 menit hingga 7 hari, atau masukkan waktu mulai dan akhir dalam WIB. Waktu mulai termasuk dalam ekspor dan waktu akhir menjadi batas eksklusif. Website mengambil log pada rentang tersebut per halaman hingga selesai.
+Pilih rentang cepat dari 15 menit hingga 7 hari, masukkan waktu mulai dan akhir dalam WIB, atau pilih **Semua data** untuk mengambil seluruh log yang tersedia hingga ekspor dimulai. Waktu mulai termasuk dalam ekspor dan waktu akhir menjadi batas eksklusif. Website mengambil log per halaman hingga selesai.
 
 Satu baris CSV mewakili satu log Supabase. Kolom perlakuan mencatat penetapan Pot A sebagai pembanding dan Pot B sebagai perlakuan. Bacaan sensor yang kosong diberi status `tidak_tersedia`; angka 0 tetap disimpan sebagai angka dengan status `ada`. Kolom `jeda_dari_log_sebelumnya_detik` memakai selisih timestamp penyimpanan antarbaris, dalam resolusi milidetik. Baris paling lama di dalam ekspor tidak memiliki pembanding sehingga jedanya kosong.
 

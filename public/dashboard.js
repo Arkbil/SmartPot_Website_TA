@@ -5,7 +5,9 @@ const TANK_HEIGHT_CM = 30;
 const SENSOR_TO_SOIL_CM = 55;
 const POLL_SECONDS = 2;
 const HISTORY_LIMIT = 30;
-const CSV_PAGE_SIZE = 1_000;
+const CHART_WINDOW_MS = 30_000;
+const CHART_WINDOW_COUNT = 30;
+const LOG_PAGE_SIZE = 1_000;
 const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
 const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
@@ -25,6 +27,7 @@ const wibDateFormatter = new Intl.DateTimeFormat('en-CA', {
 
 const charts = new Map();
 let busy = false, exporting = false, seconds = POLL_SECONDS, currentUser = null;
+let chartsBusy = false;
 let ledSaveTimer, ledSaveInFlight = false, ledSavePending = false;
 let controlMode = 'manual', plantingDate = '';
 
@@ -261,7 +264,7 @@ function initCharts() {
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { tooltip: { callbacks: {
           title: items => chartFormatter.format(items[0].parsed.x),
-          label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y} ${unit}`
+          label: ctx => `${ctx.dataset.label}: ${readingText(ctx.parsed.y, unit)}`
         } } },
         scales: {
           x: { type: 'linear', ticks: { maxTicksLimit: 6, callback: value => chartFormatter.format(value) } },
@@ -279,6 +282,48 @@ function updateCharts(rows) {
     });
     chart.update('none');
   }
+}
+function averageChartRows(rows, end) {
+  const start = end - CHART_WINDOW_COUNT * CHART_WINDOW_MS;
+  const windows = Array.from({ length: CHART_WINDOW_COUNT }, () =>
+    [0, 1].map(() => Object.fromEntries(POT_READINGS.map(([key]) => [key, { sum: 0, count: 0 }]))));
+  for (const row of rows) {
+    const readings = windows[Math.floor((row.date.getTime() - start) / CHART_WINDOW_MS)];
+    if (!readings) continue;
+    row.pots.forEach((pot, index) => {
+      for (const [key] of POT_READINGS) {
+        if (pot[key] === null) continue;
+        readings[index][key].sum += pot[key];
+        readings[index][key].count++;
+      }
+    });
+  }
+  return windows.map((pots, index) => ({
+    date: new Date(start + (index + 1) * CHART_WINDOW_MS),
+    pots: pots.map(pot => Object.fromEntries(Object.entries(pot).map(([key, { sum, count }]) =>
+      [key, count ? sum / count : null])))
+  })).reverse();
+}
+async function refreshCharts() {
+  if (!charts.size || chartsBusy) return;
+  chartsBusy = true;
+  const end = Math.floor(Date.now() / CHART_WINDOW_MS) * CHART_WINDOW_MS;
+  try {
+    const range = [end - CHART_WINDOW_COUNT * CHART_WINDOW_MS, end].map(ms => new Date(ms).toISOString());
+    const rows = await fetchLogRange(range);
+    updateCharts(averageChartRows(rows, end));
+    $('chartStatus').textContent = rows.length ? '' : 'Belum ada log dalam 15 menit terakhir.';
+  } catch (error) {
+    $('chartStatus').textContent = `Gagal memperbarui tren: ${error.message}`;
+  } finally {
+    chartsBusy = false;
+  }
+}
+function scheduleCharts() {
+  setTimeout(() => {
+    refreshCharts();
+    scheduleCharts();
+  }, CHART_WINDOW_MS - Date.now() % CHART_WINDOW_MS);
 }
 function renderTable(rows) {
   const body = $('historyBody');
@@ -327,6 +372,7 @@ function csvText(rows) {
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
 function csvRange(selection, from, to, now = Date.now()) {
+  if (selection === 'all') return [null, new Date(now).toISOString()];
   const custom = selection === 'custom';
   const start = custom ? Date.parse(`${from}+07:00`) : now - Number(selection) * 3_600_000;
   const end = custom ? Date.parse(`${to}+07:00`) : now;
@@ -335,18 +381,18 @@ function csvRange(selection, from, to, now = Date.now()) {
   }
   return [new Date(start).toISOString(), new Date(end).toISOString()];
 }
-async function fetchExportLogs([from, to], reportCount) {
+async function fetchLogRange([from, to], reportCount) {
   const rows = [];
   let cursor;
   for (;;) {
     const query = new URLSearchParams();
-    query.append('created_at', `gte.${from}`);
+    if (from !== null) query.append('created_at', `gte.${from}`);
     query.append('created_at', `lt.${to}`);
     if (cursor) {
       const timestamp = JSON.stringify(cursor.timestamp);
       query.set('or', `(created_at.lt.${timestamp},and(created_at.eq.${timestamp},id.lt.${cursor.id}))`);
     }
-    const page = await fetchLogs(CSV_PAGE_SIZE, query);
+    const page = await fetchLogs(LOG_PAGE_SIZE, query);
     if (!page.length) return rows;
     const next = page.at(-1);
     if (!/^\d+$/.test(String(next.id)) || (cursor && next.id === cursor.id)) {
@@ -354,7 +400,7 @@ async function fetchExportLogs([from, to], reportCount) {
     }
     rows.push(...page);
     cursor = next;
-    reportCount(rows.length);
+    reportCount?.(rows.length);
   }
 }
 async function exportCsv() {
@@ -366,7 +412,7 @@ async function exportCsv() {
   status.textContent = 'Mengambil log…';
   try {
     const range = csvRange($('exportRange').value, $('exportFrom').value, $('exportTo').value);
-    const rows = await fetchExportLogs(range, count => { status.textContent = `Mengambil log… ${count} baris.`; });
+    const rows = await fetchLogRange(range, count => { status.textContent = `Mengambil log… ${count} baris.`; });
     if (!rows.length) { status.textContent = 'Tidak ada log pada rentang ini.'; return; }
     const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -401,7 +447,7 @@ async function refresh() {
   try {
     rows = await fetchLogs();
     setConnection(connectionFromTelemetry(rows[0]));
-    renderCards(rows[0]); updateCharts(rows); renderTable(rows);
+    renderCards(rows[0]); renderTable(rows);
     clearAlert();
   } catch (error) {
     if (!rows) setConnection('error');
@@ -455,5 +501,7 @@ function init() {
   setInterval(() => { seconds = Math.max(0, seconds - 1); $('countdown').textContent = seconds; }, 1000);
   setInterval(refresh, POLL_SECONDS * 1000);
   refresh();
+  refreshCharts();
+  scheduleCharts();
 }
 init();
