@@ -24,6 +24,10 @@ Jalankan [supabase-serial-history.sql](supabase-serial-history.sql) setelah `sup
 
 ESP32 mencoba ulang batch yang gagal. Saat antrean RAM penuh, jumlah pesan yang terlewat dilaporkan setelah koneksi pulih. Pesan sebelum firmware berjalan dan keluaran langsung dari pustaka sistem tersedia lewat serial lokal.
 
+## Pengukuran tinggi manual
+
+Jalankan [supabase-manual-height.sql](supabase-manual-height.sql). Setelah login, buka **Catat tinggi manual** di bawah grafik tinggi tanaman. Isi tinggi satu atau kedua pot dalam cm dan sesuaikan waktu ukur dalam WIB. Riwayat dan CSV manual tersedia di panel yang sama, terpisah dari estimasi ultrasonik. Setiap akun hanya bisa membaca catatannya sendiri.
+
 ## Jalankan lokal
 
 ```bash

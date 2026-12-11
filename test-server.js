@@ -45,6 +45,7 @@ test('Render web service HTTP contract', async t => {
   assert.match(homeBody, /Jarak lampu 2/);
   assert.match(homeBody, /id="history"[^>]*>\s*<article class="[^"]*lg:col-span-2"[^>]*>[^]*?id="heightChart"/);
   assert.ok(homeBody.indexOf('id="heightChart"') < homeBody.indexOf('id="soilChart"'));
+  assert.match(homeBody, /id="manualHeightForm"/);
   assert.match(homeBody, /src="\.\/serial-monitor\.js"/);
 
   const serial = await fetch(`${baseUrl}/serial-monitor.js`);
@@ -310,6 +311,56 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
   await exportCsv();
   assert.equal(downloaded, false);
   assert.equal(status.textContent, 'Tidak ada log pada rentang ini.');
+});
+
+test('Manual height saves zero for one pot, keeps the other null, and reloads records', async () => {
+  const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
+  const makeNode = () => ({ children: [], append(node) { this.children.push(node); },
+    replaceChildren() { this.children = []; } });
+  const elements = {
+    manualHeightA: { value: '0' }, manualHeightB: { value: '' },
+    manualHeightTime: { value: '2026-12-11T21:20' },
+    manualHeightSave: {}, manualHeightStatus: {}, manualHeightRows: makeNode(),
+    manualHeightForm: { reset() { elements.manualHeightA.value = ''; } }, manualHeightExport: {}
+  };
+  let saved;
+  let csv;
+  let csvReads = 0;
+  let filename;
+  const client = {
+    from(table) {
+      assert.equal(table, 'smartpot_manual_height');
+      let limit;
+      return {
+        async insert(payload) { saved = payload; return {}; },
+        select() { return this; }, order() { return this; }, lt() { return this; },
+        limit(size) { limit = size; return this; },
+        then(resolve) {
+          const data = limit === 10 || csvReads++ === 0 ? [{ id: 1, ...saved }] : [];
+          return resolve({ data });
+        }
+      };
+    }
+  };
+  const { manualHeightPayload, saveManualHeight, exportManualHeight } = runInNewContext(
+    script.replace(/\binit\(\);\s*$/, 'currentUser = {id: "owner"}; ({ manualHeightPayload, saveManualHeight, exportManualHeight });'),
+    { window: { supabase: { createClient: () => client } }, SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '',
+      document: { getElementById: id => elements[id], createElement: tag => tag === 'a'
+        ? { click() { filename = this.download; } } : makeNode() },
+      Blob, URL: { createObjectURL(blob) { csv = blob; return 'blob:test'; }, revokeObjectURL() {} }
+    }
+  );
+  assert.throws(() => manualHeightPayload('2026-12-11T21:20', '', ''), /minimal satu pot/);
+  assert.throws(() => manualHeightPayload('2026-12-11T21:20', '-1', ''), /valid/);
+  await saveManualHeight({ preventDefault() {} });
+  assert.deepEqual({ ...saved }, {
+    measured_at: '2026-12-11T14:20:00.000Z', height_a_cm: 0, height_b_cm: null
+  });
+  assert.equal(elements.manualHeightStatus.textContent, 'Pengukuran manual tersimpan.');
+  assert.deepEqual(elements.manualHeightRows.children[0].children.slice(1).map(td => td.textContent), ['0', '—']);
+  await exportManualHeight();
+  assert.equal(filename, 'smartpot-tinggi-manual.csv');
+  assert.match(await csv.text(), /"2026-12-11T14:20:00.000Z","0",""/);
 });
 
 test('Serial Monitor reads USB text and releases the port on disconnect', async () => {

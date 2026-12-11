@@ -417,16 +417,128 @@ async function exportCsv() {
     const range = csvRange($('exportRange').value, $('exportFrom').value, $('exportTo').value);
     const rows = await fetchLogRange(range, count => { status.textContent = `Mengambil log… ${count} baris.`; });
     if (!rows.length) { status.textContent = 'Tidak ada log pada rentang ini.'; return; }
-    const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href = url; link.download = 'smartpot-logs.csv'; link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv('smartpot-logs.csv', csvText(rows));
     status.textContent = `${rows.length} log diekspor.`;
   } catch (error) {
     status.textContent = `Gagal mengekspor CSV: ${error.message}`;
   } finally {
     exporting = false;
     button.disabled = false;
+  }
+}
+function downloadCsv(filename, text) {
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
+  URL.revokeObjectURL(url);
+}
+function manualHeightPayload(time, potA, potB) {
+  const measuredAt = Date.parse(`${time}+07:00`);
+  const heights = [potA, potB].map(value => value === '' ? null : Number(value));
+  if (!Number.isFinite(measuredAt)) throw new Error('Isi waktu pengukuran.');
+  if (heights.every(value => value === null)) throw new Error('Isi tinggi minimal satu pot.');
+  if (heights.some(value => value !== null && measured(value, 0, 9999.99) === null)) {
+    throw new Error('Masukkan tinggi yang valid dalam cm.');
+  }
+  return { measured_at: new Date(measuredAt).toISOString(), height_a_cm: heights[0], height_b_cm: heights[1] };
+}
+function manualHeightQuery() {
+  return requireSupabase().from('smartpot_manual_height').select('id,measured_at,height_a_cm,height_b_cm');
+}
+function manualHeightError(error) {
+  return ['42P01', 'PGRST205'].includes(error.code)
+    ? 'Tabel pengukuran manual belum disiapkan. Jalankan supabase-manual-height.sql.'
+    : error.message;
+}
+function resetManualHeightTime() {
+  $('manualHeightTime').value = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 16);
+}
+async function loadManualHeights() {
+  const user = currentUser;
+  const { data, error } = await manualHeightQuery()
+    .order('measured_at', { ascending: false }).order('id', { ascending: false }).limit(10);
+  if (user !== currentUser) return;
+  if (error) throw error;
+  const body = $('manualHeightRows');
+  body.replaceChildren();
+  for (const row of data) {
+    const tr = document.createElement('tr');
+    tr.className = 'border-t border-slate-200 dark:border-slate-800';
+    for (const value of [timeFormatter.format(new Date(row.measured_at)), row.height_a_cm, row.height_b_cm]) {
+      const td = document.createElement('td');
+      td.className = 'whitespace-nowrap py-2 pr-3';
+      td.textContent = typeof value === 'number' ? value.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : value ?? '—';
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+}
+async function saveManualHeight(event) {
+  event.preventDefault();
+  const user = currentUser;
+  const button = $('manualHeightSave');
+  const status = $('manualHeightStatus');
+  if (!user || button.disabled) return;
+  button.disabled = true;
+  try {
+    const payload = manualHeightPayload($('manualHeightTime').value, $('manualHeightA').value, $('manualHeightB').value);
+    const { error } = await requireSupabase().from('smartpot_manual_height').insert(payload);
+    if (user !== currentUser) return;
+    if (error) throw error;
+    $('manualHeightForm').reset();
+    resetManualHeightTime();
+    status.textContent = 'Pengukuran manual tersimpan.';
+    try { await loadManualHeights(); }
+    catch { if (user === currentUser) status.textContent += ' Riwayat gagal dimuat ulang.'; }
+  } catch (error) {
+    if (user === currentUser) status.textContent = manualHeightError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+async function exportManualHeight() {
+  const user = currentUser;
+  const button = $('manualHeightExport');
+  const status = $('manualHeightStatus');
+  if (!user || button.disabled) return;
+  button.disabled = true;
+  try {
+    const lines = ['id,waktu_ukur_wib,waktu_ukur_iso,tinggi_manual_pot_a_cm,tinggi_manual_pot_b_cm'];
+    let before;
+    for (;;) {
+      let query = manualHeightQuery().order('id', { ascending: false }).limit(LOG_PAGE_SIZE);
+      if (before !== undefined) query = query.lt('id', before);
+      const { data, error } = await query;
+      if (user !== currentUser) return;
+      if (error) throw error;
+      if (!data.length) break;
+      for (const row of data) {
+        lines.push([row.id, timeFormatter.format(new Date(row.measured_at)), row.measured_at,
+          row.height_a_cm, row.height_b_cm].map(csvCell).join(','));
+      }
+      before = data.at(-1).id;
+    }
+    if (lines.length === 1) { status.textContent = 'Belum ada pengukuran manual.'; return; }
+    downloadCsv('smartpot-tinggi-manual.csv', '\uFEFF' + lines.join('\r\n') + '\r\n');
+    status.textContent = `${lines.length - 1} pengukuran manual diekspor.`;
+  } catch (error) {
+    if (user === currentUser) status.textContent = manualHeightError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+function refreshManualHeightAccess() {
+  const user = currentUser;
+  $('manualHeightForm').hidden = !user;
+  $('manualHeightStatus').textContent = user ? '' : 'Login untuk mencatat tinggi tanaman.';
+  if (!user) {
+    $('manualHeightForm').reset();
+    $('manualHeightRows').replaceChildren();
+  } else if ($('manualHeightDetails').open) {
+    if (!$('manualHeightTime').value) resetManualHeightTime();
+    loadManualHeights().catch(error => {
+      if (user === currentUser) $('manualHeightStatus').textContent = manualHeightError(error);
+    });
   }
 }
 async function fetchLogs(limit = HISTORY_LIMIT, query = new URLSearchParams()) {
@@ -468,6 +580,7 @@ async function syncAuth() {
   if (!supabaseClient) { setLedAccess(null); return; }
   const { data: { user } } = await supabaseClient.auth.getUser();
   currentUser = user; setLedAccess(user);
+  refreshManualHeightAccess();
   if (user) await loadLedSettings();
 }
 function openAuthDialog() {
@@ -479,10 +592,16 @@ function bindEvents() {
   $('exportButton').onclick = exportCsv;
   $('exportCheckpoint').textContent = `Mulai ekspor: ${timeFormatter.format(new Date(CSV_CHECKPOINT))} WIB.`;
   $('exportRange').onchange = event => { $('exportCustom').hidden = event.target.value !== 'custom'; };
+  $('manualHeightDetails').ontoggle = () => {
+    if ($('manualHeightDetails').open) refreshManualHeightAccess();
+  };
+  $('manualHeightForm').onsubmit = saveManualHeight;
+  $('manualHeightExport').onclick = exportManualHeight;
   $('themeButton').onclick = toggleTheme;
   $('authButton').onclick = async () => {
     if (!currentUser) { openAuthDialog(); return; }
     await requireSupabase().auth.signOut(); currentUser = null; setLedAccess(null);
+    refreshManualHeightAccess();
   };
   $('closeAuth').onclick = () => $('authDialog').close();
   $('authForm').onsubmit = async event => {
