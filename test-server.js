@@ -97,7 +97,8 @@ test('Two-pot telemetry preserves zero, missing sensors and legacy data separate
   assert.equal(old.legacyHeight, 6);
   assert.equal(old.pots[0].height, null);
   assert.equal(old.pots[1].height, null);
-  const fresh = normalizeLog({ ...base, kelembapan_tanah: null, kelembapan_tanah_2: 0,
+  const fresh = normalizeLog({ ...base, created_at: '2026-12-05T01:00:05.123Z',
+    kelembapan_tanah: null, kelembapan_tanah_2: 0,
     suhu_tanah: -2, suhu_tanah_2: 27, intensitas_cahaya: 0, intensitas_cahaya_2: 120,
     jarak_air: null, jarak_lampu_1: 0, jarak_lampu_2: null,
     tinggi_tanaman_1: 0, tinggi_tanaman_2: 12.345 });
@@ -117,6 +118,18 @@ test('Two-pot telemetry preserves zero, missing sensors and legacy data separate
   assert.match(csvText([fresh, old]), /"jarak_lampu_1_cm","jarak_lampu_2_cm"/);
   assert.match(csvText([fresh]), /"tinggi_tanaman_1_cm","tinggi_tanaman_2_cm","id","created_at_iso"/);
   assert.match(csvText([fresh]), /,"0","27","120","0","","0","12\.345",""/);
+  const [header, latest, oldest] = csvText([fresh, old]).trim().split('\r\n')
+    .map(line => line.replace(/^\uFEFF?"|"$/g, '').split('","'));
+  const field = (row, name) => row[header.indexOf(name)];
+  assert.equal(field(latest, 'perlakuan_pot_a'), 'pembanding_tanpa_far_red');
+  assert.equal(field(latest, 'perlakuan_pot_b'), 'perlakuan_dengan_far_red');
+  assert.equal(field(latest, 'jeda_dari_log_sebelumnya_detik'), '5.123');
+  assert.equal(field(oldest, 'jeda_dari_log_sebelumnya_detik'), '');
+  assert.equal(field(latest, 'tinggi_tanaman_1_cm'), '0');
+  assert.equal(field(latest, 'status_tinggi_tanaman_pot_a'), 'ada');
+  assert.equal(field(oldest, 'tinggi_tanaman_1_cm'), '');
+  assert.equal(field(oldest, 'status_tinggi_tanaman_pot_a'), 'tidak_tersedia');
+  assert.equal(field(latest, 'status_jarak_lampu_pot_b'), 'tidak_tersedia');
 });
 
 test('Five sensor charts have fixed scales and preserve gaps and elapsed time', () => {

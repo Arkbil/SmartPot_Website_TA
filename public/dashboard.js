@@ -299,18 +299,24 @@ function renderTable(rows) {
 }
 function csvCell(value) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
 function csvText(rows) {
+  const statusColumns = ['kelembapan', 'suhu', 'lux', 'jarak_lampu', 'tinggi_tanaman'];
   const header = ['created_at_wib', 'kelembapan_tanah', 'suhu_tanah_c', 'lux', 'tinggi_tanaman_cm',
     'tajuk_tengah_cm', 'tajuk_depan_cm', 'tajuk_belakang_cm', 'tajuk_kiri_cm', 'tajuk_kanan_cm',
     'jarak_air_cm', 'level_air_persen', 'hst', 'fase', 'mode_led', 'status_pompa', 'status_lampu',
     'pwm_red', 'pwm_blue', 'pwm_white', 'pwm_farred',
     'kelembapan_tanah_2', 'suhu_tanah_2_c', 'lux_2', 'jarak_lampu_1_cm', 'jarak_lampu_2_cm',
-    'tinggi_tanaman_1_cm', 'tinggi_tanaman_2_cm', 'id', 'created_at_iso'];
-  const lines = rows.map(row => [timeFormatter.format(row.date),
+    'tinggi_tanaman_1_cm', 'tinggi_tanaman_2_cm', 'id', 'created_at_iso',
+    'perlakuan_pot_a', 'perlakuan_pot_b', 'jeda_dari_log_sebelumnya_detik',
+    ...['a', 'b'].flatMap(pot => statusColumns.map(metric => `status_${metric}_pot_${pot}`))];
+  const lines = rows.map((row, index) => [timeFormatter.format(row.date),
     row.pots[0].soil, row.pots[0].temperature, row.pots[0].lux, row.legacyHeight, ...row.legacyCanopy,
     row.legacyWater, waterPercent(row.legacyWater)?.toFixed(1), row.hst, row.phase, row.ledMode,
     row.pump, row.lamp, ...row.pwm, row.pots[1].soil, row.pots[1].temperature, row.pots[1].lux,
     row.pots[0].distance, row.pots[1].distance, row.pots[0].height, row.pots[1].height,
-    row.id, row.timestamp].map(csvCell).join(','));
+    row.id, row.timestamp, 'pembanding_tanpa_far_red', 'perlakuan_dengan_far_red',
+    rows[index + 1] ? (row.date - rows[index + 1].date) / 1000 : null,
+    ...row.pots.flatMap(pot => POT_READINGS.map(([key]) => pot[key] === null ? 'tidak_tersedia' : 'ada'))
+  ].map(csvCell).join(','));
   return '\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }
 async function exportCsv() {

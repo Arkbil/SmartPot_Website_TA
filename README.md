@@ -10,6 +10,10 @@ Untuk proyek yang sudah mendukung dua pot, jalankan [supabase-plant-height.sql](
 
 `tinggi_tanaman_1` adalah tinggi Pot A dan `tinggi_tanaman_2` adalah tinggi Pot B, dalam cm. `tinggi_tanaman` tetap tersedia sebagai riwayat. Pot tanpa bacaan valid tampil sebagai **Belum ada data**. Jarak lampu dan kelembapan ditampilkan sesuai nilai firmware.
 
+## Ekspor CSV
+
+Satu baris CSV mewakili satu log Supabase. Kolom perlakuan mencatat penetapan Pot A sebagai pembanding dan Pot B sebagai perlakuan. Bacaan sensor yang kosong diberi status `tidak_tersedia`; angka 0 tetap disimpan sebagai angka dengan status `ada`. Kolom `jeda_dari_log_sebelumnya_detik` memakai selisih timestamp penyimpanan antarbaris, dalam resolusi milidetik. Baris paling lama di dalam ekspor tidak memiliki pembanding sehingga jedanya kosong.
+
 ## Jalankan lokal
 
 ```bash
