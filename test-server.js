@@ -157,7 +157,7 @@ test('Five sensor charts have fixed scales and preserve gaps and elapsed time', 
   updateCharts([recent, previous]);
   assert.equal(POLL_SECONDS, 2);
   assert.equal(charts.size, 5);
-  const maxValues = { soil: 100, temperature: 40, lux: 500, distance: 55, height: 100 };
+  const maxValues = { soil: 100, temperature: 40, lux: 500, distance: 55, height: 50 };
   for (const [key, chart] of charts) {
     assert.equal(chart.options.scales.y.min, 0);
     assert.equal(chart.options.scales.y.max, maxValues[key]);

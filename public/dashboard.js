@@ -45,7 +45,7 @@ const POT_READINGS = [
   ['temperature', '°C', 'temperatureChart', 40],
   ['lux', 'lux', 'luxChart', 500],
   ['distance', 'cm', 'lampChart', SENSOR_TO_SOIL_CM],
-  ['height', 'cm', 'heightChart', 100]
+  ['height', 'cm', 'heightChart', 50]
 ];
 
 function wibToday() {
