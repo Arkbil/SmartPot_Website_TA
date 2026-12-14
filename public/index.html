@@ -60,6 +60,22 @@
         <label class="text-sm font-semibold">Tanggal tanam<input id="plantingDate" type="date" disabled class="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" /></label>
         <div class="rounded-xl bg-white px-4 py-3 dark:bg-slate-900"><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Profil aktif</p><p id="profileSummary" class="mt-1 font-semibold">Mode manual — mengikuti slider.</p></div>
       </div>
+      <details class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+        <summary class="cursor-pointer py-1 text-sm font-semibold">Lihat profil HST kangkung</summary>
+        <p class="my-2 text-sm text-slate-600 dark:text-slate-300">Setelan PWM bawaan untuk uji kendali, sebelum tuning lampu. Untuk uji pergantian, bandingkan HST 7 dan 8.</p>
+        <div class="overflow-x-auto" tabindex="0" aria-label="Tabel profil HST kangkung">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-100 dark:bg-slate-800"><tr>
+              <th scope="col" class="px-2 py-2">HST</th><th scope="col" class="px-2 py-2">Profil</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Merah (%)</th><th scope="col" class="whitespace-nowrap px-2 py-2">Biru (%)</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Putih (%)</th><th scope="col" class="whitespace-nowrap px-2 py-2">Far-red (%)</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Jam nyala (WIB)</th>
+            </tr></thead>
+            <tbody id="hstProfileRows"></tbody>
+          </table>
+        </div>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Pada mode HST, far-red aktif hanya pada HST 29–35 selama jam nyala.</p>
+      </details>
       <div class="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <div class="min-w-0 rounded-2xl border border-red-100 bg-red-50 p-3 sm:p-4 dark:border-red-900/50 dark:bg-red-500/10"><span class="flex items-center justify-between"><span class="font-bold text-red-700 dark:text-red-300">Red</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-red-700 shadow-sm dark:bg-slate-900 dark:text-red-300"><input id="redLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED Red" class="min-h-9 w-12 bg-transparent text-right text-base disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="redSlider" type="range" min="0" max="100" value="0" class="mt-2 h-9 w-full accent-red-600" aria-label="Intensitas LED Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Merah, dukung pembungaan.</span></div>
         <div class="min-w-0 rounded-2xl border border-blue-100 bg-blue-50 p-3 sm:p-4 dark:border-blue-900/50 dark:bg-blue-500/10"><span class="flex items-center justify-between"><span class="font-bold text-blue-700 dark:text-blue-300">Blue</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-300"><input id="blueLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED Blue" class="min-h-9 w-12 bg-transparent text-right text-base disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="blueSlider" type="range" min="0" max="100" value="0" class="mt-2 h-9 w-full accent-blue-600" aria-label="Intensitas LED Blue" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Biru, dukung fase vegetatif.</span></div>

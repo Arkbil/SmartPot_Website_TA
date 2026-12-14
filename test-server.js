@@ -229,8 +229,10 @@ test('Typed LED percentages are synchronized and manual controls stay disabled i
     return elements.get(id);
   };
   const controls = runInNewContext(script.replace(/\binit\(\);\s*$/,
-    'currentUser = { id: "test" }; ({ bindLedControls, renderControlState, readLedLevels });'), {
-    window: {}, document: { getElementById: element },
+    'currentUser = { id: "test" }; ({ bindLedControls, renderControlState, readLedLevels, profileForHst, renderHstProfiles });'), {
+    window: {}, document: { getElementById: element, createElement() {
+      return { cells: [], insertCell() { const cell = {}; this.cells.push(cell); return cell; } };
+    } },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     clearTimeout() {}, setTimeout() { saves++; }
   });
@@ -251,6 +253,18 @@ test('Typed LED percentages are synchronized and manual controls stay disabled i
   assert.equal(red.disabled, true);
   assert.equal(element('redSlider').disabled, true);
   assert.equal(controls.readLedLevels().red, 100);
+
+  const profileRows = element('hstProfileRows');
+  profileRows.replaceChildren = (...rows) => { profileRows.rows = rows; };
+  controls.renderHstProfiles();
+  assert.deepEqual(profileRows.rows.map(row => row.cells.map(cell => cell.textContent)), [
+    ['1–7', 'Bibit', 45, 45, 60, 0, '06.00–18.00'],
+    ['8–28', 'Vegetatif', 50, 30, 80, 0, '06.00–20.00'],
+    ['29–35', 'Transisi uji', 50, 30, 80, 25, '06.00–20.00'],
+    ['≥ 36', 'Panen/perpanjangan', 50, 30, 80, 0, '06.00–18.00']
+  ]);
+  assert.deepEqual([7, 8, 28, 29, 35, 36].map(hst => controls.profileForHst(hst).from), [1, 8, 8, 29, 29, 36]);
+  assert.equal(saves, 2);
 });
 
 test('CSV converts WIB bounds and paginates independently of the dashboard', async () => {

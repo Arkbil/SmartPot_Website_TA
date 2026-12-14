@@ -9,6 +9,12 @@ const CHART_WINDOW_MS = 30_000;
 const CHART_WINDOW_COUNT = 30;
 const LOG_PAGE_SIZE = 1_000;
 const CSV_CHECKPOINT = '2026-12-11T20:47:31+07:00';
+const HST_PROFILES = [
+  { from: 1, phase: 'Bibit', red: 45, blue: 45, white: 60, farRed: 0, schedule: '06.00–18.00' },
+  { from: 8, phase: 'Vegetatif', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–20.00' },
+  { from: 29, phase: 'Transisi uji', red: 50, blue: 30, white: 80, farRed: 25, schedule: '06.00–20.00' },
+  { from: 36, phase: 'Panen/perpanjangan', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–18.00' }
+];
 const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
 const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
@@ -62,10 +68,22 @@ function hstFromDate(date) {
   return Math.floor((today - start) / 86400000) + 1;
 }
 function profileForHst(hst) {
-  if (hst <= 7) return { phase: 'Bibit', red: 45, blue: 45, white: 60, farRed: 0, schedule: '06.00–18.00' };
-  if (hst <= 28) return { phase: 'Vegetatif', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–20.00' };
-  if (hst <= 35) return { phase: 'Transisi uji', red: 50, blue: 30, white: 80, farRed: 25, schedule: '06.00–20.00' };
-  return { phase: 'Panen/perpanjangan', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–18.00' };
+  return HST_PROFILES.findLast(profile => hst >= profile.from) ?? HST_PROFILES[0];
+}
+
+function renderHstProfiles() {
+  const rows = HST_PROFILES.map((profile, index) => {
+    const next = HST_PROFILES[index + 1];
+    const range = next ? `${profile.from}–${next.from - 1}` : `≥ ${profile.from}`;
+    const row = document.createElement('tr');
+    for (const value of [range, profile.phase, profile.red, profile.blue, profile.white, profile.farRed, profile.schedule]) {
+      const cell = row.insertCell();
+      cell.className = 'whitespace-nowrap border-t border-slate-200 px-2 py-2 dark:border-slate-700';
+      cell.textContent = value;
+    }
+    return row;
+  });
+  $('hstProfileRows').replaceChildren(...rows);
 }
 
 function normalizeLog(row) {
@@ -622,6 +640,7 @@ function bindEvents() {
 }
 function init() {
   document.documentElement.classList.toggle('dark', (localStorage.getItem(THEME_KEY) || 'dark') === 'dark');
+  renderHstProfiles();
   bindEvents(); bindLedControls(); setLedAccess(null); refreshIcons(); renderCards(null); renderTable([]);
   try { initCharts(); } catch { alertUser('Grafik belum tersedia. Periksa pemuatan Chart.js.'); }
   syncAuth().catch(error => alertUser(`Login Supabase belum siap: ${error.message}`));
