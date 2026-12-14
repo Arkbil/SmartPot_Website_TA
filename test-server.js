@@ -256,26 +256,33 @@ test('Typed LED percentages are synchronized and manual controls stay disabled i
 test('CSV converts WIB bounds and paginates independently of the dashboard', async () => {
   const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
   const button = { disabled: false, textContent: 'Ekspor CSV' };
+  const presetButton = { disabled: false };
   const status = { textContent: '' };
-  const elements = { exportButton: button, exportStatus: status, exportRange: { value: 'custom' },
+  const elements = { exportButton: button, exportBeforeReplacement: presetButton,
+    plantReplacementTime: { dateTime: '2026-12-14T14:00:00+07:00' },
+    exportStatus: status, exportRange: { value: 'custom' },
     exportFrom: { value: '2026-12-11T20:00' }, exportTo: { value: '2026-12-11T21:00' } };
   const row = { created_at: '2026-12-11T13:50:00.123456+00:00', status_pompa: false, status_lampu: false,
     pwm_red: 0, pwm_blue: 0, pwm_white: 0, pwm_farred: 0 };
   const queries = [];
   let downloaded = false;
+  let filename;
   const { fetchLogs, exportCsv, csvRange } = runInNewContext(script.replace(/\binit\(\);\s*$/,
     '({ fetchLogs, exportCsv, csvRange });'), {
     window: {}, SUPABASE_URL: 'https://example.test', SUPABASE_PUBLISHABLE_KEY: 'test',
     fetch: async url => {
       const query = new URL(url).searchParams;
       queries.push(query);
-      const id = { 2: 6, 3: 5, 5: 6, 6: 1 }[queries.length];
+      const id = { 2: 6, 3: 5, 5: 6, 6: 1, 9: 6 }[queries.length];
       const records = id ? [{
         ...row, id, created_at: id === 1 ? '2026-12-11T13:47:31.291965+00:00' : row.created_at
       }] : [];
       return { ok: true, json: async () => records };
     },
-    document: { getElementById: id => elements[id], createElement: () => ({ click() { downloaded = true; } }) },
+    document: { getElementById: id => elements[id], createElement: () => ({ click() {
+      downloaded = true;
+      filename = this.download;
+    } }) },
     AbortSignal, Blob, URL, URLSearchParams
   });
   assert.deepEqual([...csvRange('0.25', '', '', Date.parse('2026-12-11T14:15:00Z'))],
@@ -311,6 +318,15 @@ test('CSV converts WIB bounds and paginates independently of the dashboard', asy
   await exportCsv();
   assert.equal(downloaded, false);
   assert.equal(status.textContent, 'Tidak ada log pada rentang ini.');
+  elements.exportRange.value = 'custom';
+  await exportCsv(true);
+  assert.equal(filename, 'smartpot-logs-sebelum-pergantian-pot-a.csv');
+  assert.equal(button.disabled, false);
+  assert.equal(presetButton.disabled, false);
+  assert.equal(status.textContent, '1 log diekspor.');
+  for (const query of queries.slice(8)) {
+    assert.deepEqual(query.getAll('created_at'), ['gte.2026-12-11T13:47:31.000Z', 'lt.2026-12-14T07:00:00.000Z']);
+  }
 });
 
 test('Manual height saves zero for one pot, keeps the other null, and reloads records', async () => {

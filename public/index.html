@@ -102,7 +102,7 @@
         <h2 class="mb-3 font-bold">Tren tinggi tanaman</h2>
         <div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <p class="font-semibold">Pergantian tanaman Pot A</p>
-          <p>Mulai <time datetime="2026-12-14T14:00:00+07:00">14 Desember 2026, pukul 14.00 WIB</time>, pembacaan tinggi Pot A sedikit berfluktuasi. Akhir periode belum ditetapkan.</p>
+          <p>Mulai <time id="plantReplacementTime" datetime="2026-12-14T14:00:00+07:00">14 Desember 2026, pukul 14.00 WIB</time>, pembacaan tinggi Pot A sedikit berfluktuasi. Akhir periode belum ditetapkan.</p>
         </div>
         <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">Estimasi dari 55 cm dikurangi jarak lampu tiap pot.</p>
         <p class="mb-2 text-sm text-slate-500 dark:text-slate-400">Semua grafik menampilkan rata-rata per 30 detik selama 15 menit terakhir.</p>
@@ -162,6 +162,7 @@
               </select>
             </label>
             <button id="exportButton" type="button" class="min-h-11 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Ekspor CSV</button>
+            <button id="exportBeforeReplacement" type="button" class="min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold disabled:opacity-50 dark:border-slate-600">Ekspor CSV sebelum 14 Des, 14.00 WIB</button>
           </div>
         </div>
         <div id="exportCustom" hidden>

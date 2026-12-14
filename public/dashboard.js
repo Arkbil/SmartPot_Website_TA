@@ -406,24 +406,27 @@ async function fetchLogRange([from, to], reportCount) {
     reportCount?.(rows.length);
   }
 }
-async function exportCsv() {
+async function exportCsv(beforeReplacement = false) {
   if (exporting) return;
   exporting = true;
   const button = $('exportButton');
+  const presetButton = $('exportBeforeReplacement');
   const status = $('exportStatus');
-  button.disabled = true;
+  button.disabled = presetButton.disabled = true;
   status.textContent = 'Mengambil log…';
   try {
-    const range = csvRange($('exportRange').value, $('exportFrom').value, $('exportTo').value);
+    const range = beforeReplacement
+      ? csvRange('all', '', '', Date.parse($('plantReplacementTime').dateTime))
+      : csvRange($('exportRange').value, $('exportFrom').value, $('exportTo').value);
     const rows = await fetchLogRange(range, count => { status.textContent = `Mengambil log… ${count} baris.`; });
     if (!rows.length) { status.textContent = 'Tidak ada log pada rentang ini.'; return; }
-    downloadCsv('smartpot-logs.csv', csvText(rows));
+    downloadCsv(beforeReplacement ? 'smartpot-logs-sebelum-pergantian-pot-a.csv' : 'smartpot-logs.csv', csvText(rows));
     status.textContent = `${rows.length} log diekspor.`;
   } catch (error) {
     status.textContent = `Gagal mengekspor CSV: ${error.message}`;
   } finally {
     exporting = false;
-    button.disabled = false;
+    button.disabled = presetButton.disabled = false;
   }
 }
 function downloadCsv(filename, text) {
@@ -589,7 +592,8 @@ function openAuthDialog() {
 }
 function bindEvents() {
   $('refreshButton').onclick = refresh;
-  $('exportButton').onclick = exportCsv;
+  $('exportButton').onclick = () => exportCsv();
+  $('exportBeforeReplacement').onclick = () => exportCsv(true);
   $('exportCheckpoint').textContent = `Mulai ekspor: ${timeFormatter.format(new Date(CSV_CHECKPOINT))} WIB.`;
   $('exportRange').onchange = event => { $('exportCustom').hidden = event.target.value !== 'custom'; };
   $('manualHeightDetails').ontoggle = () => {
