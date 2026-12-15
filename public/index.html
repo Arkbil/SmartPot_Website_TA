@@ -56,11 +56,11 @@
     <section id="led-control" class="metric-card mb-5 rounded-3xl border border-violet-200 bg-white p-4 sm:mb-7 dark:border-violet-900/70 dark:bg-slate-900 sm:p-7">
       <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p class="text-xs font-bold uppercase tracking-[.18em] text-violet-600">Fokus utama</p><h2 class="mt-1 text-2xl font-bold">Kontrol spektrum grow light</h2><p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Atur intensitas tiap kanal dari 0 sampai 100%.</p></div><span id="ledStorageStatus" class="inline-flex w-fit items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300"><i data-lucide="lock" class="h-4 w-4"></i> Login untuk kontrol</span></div>
       <div class="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4 dark:border-slate-700 dark:bg-slate-950/50 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
-        <label class="text-sm font-semibold">Mode kontrol<select id="ledMode" disabled class="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"><option value="manual">Manual website</option><option value="hst">Otomatis berdasarkan HST</option></select></label>
+        <label class="text-sm font-semibold">Mode kontrol<select id="ledMode" disabled class="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"><option value="manual">Manual website</option><option value="profile">Mode Profil</option><option value="hst">Otomatis berdasarkan HST</option></select></label>
         <label class="text-sm font-semibold">Tanggal tanam<input id="plantingDate" type="date" disabled class="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900" /></label>
         <div class="rounded-xl bg-white px-4 py-3 dark:bg-slate-900"><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Profil aktif</p><p id="profileSummary" class="mt-1 font-semibold">Mode manual — mengikuti slider.</p></div>
       </div>
-      <details class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+      <details id="hstProfiles" hidden class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
         <summary class="cursor-pointer py-1 text-sm font-semibold">Lihat profil HST bawaan ESP32</summary>
         <p class="my-2 text-sm text-slate-600 dark:text-slate-300">Setelan PWM bawaan untuk uji kendali, sebelum tuning lampu. Untuk uji pergantian, bandingkan HST 7 dan 8.</p>
         <div class="overflow-x-auto" tabindex="0" aria-label="Tabel profil HST kangkung">
@@ -76,9 +76,18 @@
         </div>
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Pada mode HST, far-red aktif hanya pada HST 29–35 selama jam nyala.</p>
       </details>
-      <details open class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+      <details id="experimentProfiles" open class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
         <summary class="cursor-pointer py-1 text-sm font-semibold">Profil pencahayaan eksperimen 14 hari</summary>
-        <p class="my-2 text-sm text-slate-600 dark:text-slate-300">Acuan untuk mode Manual website. Ganti setelan pada awal penyinaran hari ke-6 dan ke-11. Jadwal rancangan pukul 06.00–18.00 WIB.</p>
+        <div id="experimentProfilePicker" hidden class="mt-2">
+          <label for="experimentProfile" class="text-sm font-semibold">Pilih profil untuk diterapkan</label>
+          <select id="experimentProfile" disabled class="mb-2 mt-1.5 block min-h-11 max-w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-900">
+            <option value="" disabled>Pilih P1, P2, atau P3</option>
+            <option value="P1">P1 · Hari 1–5</option>
+            <option value="P2">P2 · Hari 6–10</option>
+            <option value="P3">P3 · Hari 11–14</option>
+          </select>
+        </div>
+        <p class="my-2 text-sm text-slate-600 dark:text-slate-300">Di Mode Profil, pilih P1, P2, atau P3 untuk menyimpan setelan. Pergantian profil dan jadwal 06.00–18.00 WIB diatur manual.</p>
         <div class="overflow-x-auto" tabindex="0" aria-label="Tabel profil pencahayaan eksperimen 14 hari">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-100 dark:bg-slate-800"><tr>
@@ -90,11 +99,7 @@
               <th scope="col" class="whitespace-nowrap px-2 py-2">Putih (%)</th>
               <th scope="col" class="whitespace-nowrap px-2 py-2">Far-red (%)</th>
             </tr></thead>
-            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
-              <tr><th scope="row" class="px-2 py-2">P1</th><td class="px-2 py-2">1–5</td><td class="whitespace-nowrap px-2 py-2">15–19 hari</td><td class="px-2 py-2">75</td><td class="px-2 py-2">80</td><td class="px-2 py-2">85</td><td class="px-2 py-2">100</td></tr>
-              <tr><th scope="row" class="px-2 py-2">P2</th><td class="px-2 py-2">6–10</td><td class="whitespace-nowrap px-2 py-2">20–24 hari</td><td class="px-2 py-2">80</td><td class="px-2 py-2">85</td><td class="px-2 py-2">95</td><td class="px-2 py-2">100</td></tr>
-              <tr><th scope="row" class="px-2 py-2">P3</th><td class="px-2 py-2">11–14</td><td class="whitespace-nowrap px-2 py-2">25–28 hari</td><td class="px-2 py-2">90</td><td class="px-2 py-2">95</td><td class="px-2 py-2">100</td><td class="px-2 py-2">100</td></tr>
-            </tbody>
+            <tbody id="experimentProfileRows" class="divide-y divide-slate-200 dark:divide-slate-700"></tbody>
           </table>
         </div>
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Setelan merah, biru, dan putih sama untuk kedua pot. Sisi far-red Pot A ditutup. Pot B menerima tambahan far-red.</p>

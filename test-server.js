@@ -218,19 +218,24 @@ test('Charts average valid readings per pot in complete 30-second windows', asyn
   assert.equal(status.textContent, '');
 });
 
-test('Typed LED percentages are synchronized and manual controls stay disabled in HST', () => {
+test('LED controls synchronize percentages and save experiment profiles in firmware-compatible manual mode', async () => {
   const script = readFileSync(path.join(__dirname, 'public', 'dashboard.js'), 'utf8');
   const elements = new Map();
   const storage = new Map();
   let saves = 0;
+  let savedSettings;
   const element = id => {
     if (!elements.has(id)) elements.set(id, { listeners: {},
       addEventListener(event, callback) { this.listeners[event] = callback; } });
     return elements.get(id);
   };
   const controls = runInNewContext(script.replace(/\binit\(\);\s*$/,
-    'currentUser = { id: "test" }; ({ bindLedControls, renderControlState, readLedLevels, profileForHst, renderHstProfiles });'), {
-    window: {}, document: { getElementById: element, createElement() {
+    'currentUser = { id: "test" }; ({ bindLedControls, renderControlState, readLedLevels, profileForHst, renderHstProfiles, saveLedSettings, loadLedSettings });'), {
+    SUPABASE_URL: 'https://example.test', SUPABASE_PUBLISHABLE_KEY: 'test',
+    window: { supabase: { createClient: () => ({ from: () => ({
+      upsert(values) { savedSettings = values; return {}; },
+      select: () => ({ eq: () => ({ maybeSingle: () => ({ data: savedSettings }) }) })
+    }) }) } }, document: { getElementById: element, createElement() {
       return { cells: [], insertCell() { const cell = {}; this.cells.push(cell); return cell; } };
     } },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
@@ -265,6 +270,22 @@ test('Typed LED percentages are synchronized and manual controls stay disabled i
   ]);
   assert.deepEqual([7, 8, 28, 29, 35, 36].map(hst => controls.profileForHst(hst).from), [1, 8, 8, 29, 29, 36]);
   assert.equal(saves, 2);
+
+  element('ledMode').listeners.change({ target: { value: 'profile' } });
+  assert.equal(element('hstProfiles').hidden, true);
+  assert.equal(element('experimentProfile').disabled, false);
+  await controls.saveLedSettings();
+  assert.equal(savedSettings, undefined);
+  element('experimentProfile').listeners.change({ target: { value: 'P2' } });
+  assert.equal(element('whiteLevel').value, 95);
+  assert.equal(element('whiteLevel').disabled, true);
+  assert.equal(saves, 3);
+  await controls.saveLedSettings();
+  assert.equal(savedSettings.mode, 'manual');
+  assert.deepEqual([savedSettings.red, savedSettings.blue, savedSettings.white, savedSettings.far_red], [80, 85, 95, 100]);
+  await controls.loadLedSettings();
+  assert.equal(element('ledMode').value, 'profile');
+  assert.equal(element('experimentProfile').value, 'P2');
 });
 
 test('CSV converts WIB bounds and paginates independently of the dashboard', async () => {

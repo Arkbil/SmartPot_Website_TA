@@ -15,6 +15,11 @@ const HST_PROFILES = [
   { from: 29, phase: 'Transisi uji', red: 50, blue: 30, white: 80, farRed: 25, schedule: '06.00–20.00' },
   { from: 36, phase: 'Panen/perpanjangan', red: 50, blue: 30, white: 80, farRed: 0, schedule: '06.00–18.00' }
 ];
+const EXPERIMENT_PROFILES = [
+  { id: 'P1', days: '1–5', age: '15–19 hari', red: 75, blue: 80, white: 85, farRed: 100 },
+  { id: 'P2', days: '6–10', age: '20–24 hari', red: 80, blue: 85, white: 95, farRed: 100 },
+  { id: 'P3', days: '11–14', age: '25–28 hari', red: 90, blue: 95, white: 100, farRed: 100 }
+];
 const ESP32_STALE_MS = 20_000; // Firmware biasanya mengirim data setiap 5 detik.
 const TELEMETRY_FETCH_TIMEOUT_MS = 8_000;
 const $ = id => document.getElementById(id);
@@ -36,7 +41,7 @@ const charts = new Map();
 let busy = false, exporting = false, seconds = POLL_SECONDS, currentUser = null;
 let chartsBusy = false;
 let ledSaveTimer, ledSaveInFlight = false, ledSavePending = false;
-let controlMode = 'manual', plantingDate = '';
+let controlMode = 'manual', plantingDate = '', selectedProfile = '';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const optionalNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -84,6 +89,19 @@ function renderHstProfiles() {
     return row;
   });
   $('hstProfileRows').replaceChildren(...rows);
+}
+
+function renderExperimentProfiles() {
+  const rows = EXPERIMENT_PROFILES.map(profile => {
+    const row = document.createElement('tr');
+    for (const value of [profile.id, profile.days, profile.age, profile.red, profile.blue, profile.white, profile.farRed]) {
+      const cell = row.insertCell();
+      cell.className = 'whitespace-nowrap px-2 py-2';
+      cell.textContent = value;
+    }
+    return row;
+  });
+  $('experimentProfileRows').replaceChildren(...rows);
 }
 
 function normalizeLog(row) {
@@ -134,6 +152,9 @@ function renderLedControls(levels = readLedLevels()) {
 function renderControlState() {
   $('ledMode').value = controlMode;
   $('plantingDate').value = plantingDate;
+  $('hstProfiles').hidden = controlMode !== 'hst';
+  $('experimentProfilePicker').hidden = controlMode !== 'profile';
+  $('experimentProfile').value = selectedProfile;
   const hst = hstFromDate(plantingDate);
   if (controlMode === 'hst' && hst) {
     const profile = profileForHst(hst);
@@ -143,13 +164,18 @@ function renderControlState() {
     renderLedControls(readLedLevels());
     $('profileSummary').textContent = controlMode === 'hst'
       ? 'Tanggal tanam belum valid.' : 'Mode manual — mengikuti slider.';
+    if (controlMode === 'profile') {
+      $('profileSummary').textContent = selectedProfile
+        ? `Profil dipilih · ${selectedProfile}` : 'Pilih P1, P2, atau P3 untuk menerapkan setelan.';
+    }
   }
   const enabled = Boolean(currentUser);
   $('ledMode').disabled = !enabled;
   $('plantingDate').disabled = !enabled || controlMode !== 'hst';
+  $('experimentProfile').disabled = !enabled || controlMode !== 'profile';
   for (const channel of Object.keys(DEFAULT_LED_LEVELS)) {
-    $(`${channel}Slider`).disabled = !enabled || controlMode === 'hst';
-    $(`${channel}Level`).disabled = !enabled || controlMode === 'hst';
+    $(`${channel}Slider`).disabled = !enabled || controlMode !== 'manual';
+    $(`${channel}Level`).disabled = !enabled || controlMode !== 'manual';
   }
 }
 function setLedAccess(user) {
@@ -172,24 +198,37 @@ async function loadLedSettings() {
   const levels = data ? { red: data.red, blue: data.blue, white: data.white, farRed: data.far_red }
     : { ...DEFAULT_LED_LEVELS };
   controlMode = data?.mode === 'hst' ? 'hst' : 'manual';
+  const storedProfile = localStorage.getItem(`smartPotExperimentProfile:${currentUser.id}`);
+  const profile = EXPERIMENT_PROFILES.find(candidate => candidate.id === storedProfile);
+  selectedProfile = '';
+  if (data && controlMode === 'manual' && profile &&
+      Object.keys(DEFAULT_LED_LEVELS).every(channel => Number(levels[channel]) === profile[channel])) {
+    selectedProfile = profile.id;
+    controlMode = 'profile';
+  }
   plantingDate = data?.planting_date || '';
   localStorage.setItem(LED_KEY, JSON.stringify(levels));
   renderControlState();
 }
 async function saveLedSettings() {
   if (!currentUser) return;
+  if (controlMode === 'profile' && !selectedProfile) return;
   if (ledSaveInFlight) { ledSavePending = true; return; }
   ledSaveInFlight = true;
   try {
     do {
       ledSavePending = false;
+      if (controlMode === 'profile' && !selectedProfile) break;
       const levels = readLedLevels();
+      const profileKey = `smartPotExperimentProfile:${currentUser.id}`;
+      const profileId = controlMode === 'profile' ? selectedProfile : '';
       const { error } = await requireSupabase().from('led_settings').upsert({
         user_id: currentUser.id, red: levels.red, blue: levels.blue,
-        white: levels.white, far_red: levels.farRed, mode: controlMode,
+        white: levels.white, far_red: levels.farRed, mode: controlMode === 'hst' ? 'hst' : 'manual',
         planting_date: plantingDate || null, updated_at: new Date().toISOString()
       });
       if (error) { alertUser(`Gagal menyimpan kontrol LED: ${error.message}`); break; }
+      localStorage.setItem(profileKey, profileId);
     } while (ledSavePending && currentUser);
   } catch (error) { alertUser(`Gagal menyimpan LED: ${error.message}`); }
   finally { ledSaveInFlight = false; }
@@ -222,8 +261,20 @@ function bindLedControls() {
     });
   }
   $('ledMode').addEventListener('change', event => {
-    controlMode = event.target.value === 'hst' ? 'hst' : 'manual';
+    controlMode = event.target.value;
+    selectedProfile = '';
+    if (controlMode === 'profile') $('experimentProfiles').open = true;
     if (controlMode === 'hst' && !plantingDate) plantingDate = wibToday();
+    renderControlState();
+    if (controlMode !== 'profile') queueLedSave(0);
+  });
+  $('experimentProfile').addEventListener('change', event => {
+    if (!currentUser || controlMode !== 'profile') return;
+    const profile = EXPERIMENT_PROFILES.find(candidate => candidate.id === event.target.value);
+    if (!profile) return;
+    selectedProfile = profile.id;
+    const { red, blue, white, farRed } = profile;
+    localStorage.setItem(LED_KEY, JSON.stringify({ red, blue, white, farRed }));
     renderControlState();
     queueLedSave(0);
   });
@@ -641,6 +692,7 @@ function bindEvents() {
 function init() {
   document.documentElement.classList.toggle('dark', (localStorage.getItem(THEME_KEY) || 'dark') === 'dark');
   renderHstProfiles();
+  renderExperimentProfiles();
   bindEvents(); bindLedControls(); setLedAccess(null); refreshIcons(); renderCards(null); renderTable([]);
   try { initCharts(); } catch { alertUser('Grafik belum tersedia. Periksa pemuatan Chart.js.'); }
   syncAuth().catch(error => alertUser(`Login Supabase belum siap: ${error.message}`));
