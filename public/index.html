@@ -61,7 +61,7 @@
         <div class="rounded-xl bg-white px-4 py-3 dark:bg-slate-900"><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Profil aktif</p><p id="profileSummary" class="mt-1 font-semibold">Mode manual — mengikuti slider.</p></div>
       </div>
       <details class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
-        <summary class="cursor-pointer py-1 text-sm font-semibold">Lihat profil HST kangkung</summary>
+        <summary class="cursor-pointer py-1 text-sm font-semibold">Lihat profil HST bawaan ESP32</summary>
         <p class="my-2 text-sm text-slate-600 dark:text-slate-300">Setelan PWM bawaan untuk uji kendali, sebelum tuning lampu. Untuk uji pergantian, bandingkan HST 7 dan 8.</p>
         <div class="overflow-x-auto" tabindex="0" aria-label="Tabel profil HST kangkung">
           <table class="w-full text-left text-sm">
@@ -75,6 +75,29 @@
           </table>
         </div>
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Pada mode HST, far-red aktif hanya pada HST 29–35 selama jam nyala.</p>
+      </details>
+      <details open class="mb-5 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+        <summary class="cursor-pointer py-1 text-sm font-semibold">Profil pencahayaan eksperimen 14 hari</summary>
+        <p class="my-2 text-sm text-slate-600 dark:text-slate-300">Acuan untuk mode Manual website. Ganti setelan pada awal penyinaran hari ke-6 dan ke-11. Jadwal rancangan pukul 06.00–18.00 WIB.</p>
+        <div class="overflow-x-auto" tabindex="0" aria-label="Tabel profil pencahayaan eksperimen 14 hari">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-100 dark:bg-slate-800"><tr>
+              <th scope="col" class="px-2 py-2">Profil</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Hari pengamatan</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Perkiraan umur</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Merah (%)</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Biru (%)</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Putih (%)</th>
+              <th scope="col" class="whitespace-nowrap px-2 py-2">Far-red (%)</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+              <tr><th scope="row" class="px-2 py-2">P1</th><td class="px-2 py-2">1–5</td><td class="whitespace-nowrap px-2 py-2">15–19 hari</td><td class="px-2 py-2">75</td><td class="px-2 py-2">80</td><td class="px-2 py-2">85</td><td class="px-2 py-2">100</td></tr>
+              <tr><th scope="row" class="px-2 py-2">P2</th><td class="px-2 py-2">6–10</td><td class="whitespace-nowrap px-2 py-2">20–24 hari</td><td class="px-2 py-2">80</td><td class="px-2 py-2">85</td><td class="px-2 py-2">95</td><td class="px-2 py-2">100</td></tr>
+              <tr><th scope="row" class="px-2 py-2">P3</th><td class="px-2 py-2">11–14</td><td class="whitespace-nowrap px-2 py-2">25–28 hari</td><td class="px-2 py-2">90</td><td class="px-2 py-2">95</td><td class="px-2 py-2">100</td><td class="px-2 py-2">100</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Setelan merah, biru, dan putih sama untuk kedua pot. Sisi far-red Pot A ditutup. Pot B menerima tambahan far-red.</p>
       </details>
       <div class="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <div class="min-w-0 rounded-2xl border border-red-100 bg-red-50 p-3 sm:p-4 dark:border-red-900/50 dark:bg-red-500/10"><span class="flex items-center justify-between"><span class="font-bold text-red-700 dark:text-red-300">Red</span><span class="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-sm font-bold text-red-700 shadow-sm dark:bg-slate-900 dark:text-red-300"><input id="redLevel" type="number" min="0" max="100" step="1" value="0" inputmode="numeric" disabled aria-label="Persen intensitas LED Red" class="min-h-9 w-12 bg-transparent text-right text-base disabled:opacity-60" /><span aria-hidden="true">%</span></span></span><input id="redSlider" type="range" min="0" max="100" value="0" class="mt-2 h-9 w-full accent-red-600" aria-label="Intensitas LED Red" /><span class="mt-2 block text-xs text-slate-500 dark:text-slate-400">Merah, dukung pembungaan.</span></div>
